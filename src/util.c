@@ -111,6 +111,7 @@ static pthread_t wd_thread;
 static bool wd_started = false;
 static double wd_deadline = 0.0; /* monotonic seconds; 0 = disarmed */
 static char wd_label[64];
+static bool wd_quit = false;
 static void (*wd_on_fire)(void *) = NULL;
 static void *wd_on_fire_arg = NULL;
 
@@ -119,6 +120,10 @@ static void *wd_main(void *arg)
     (void)arg;
     pthread_mutex_lock(&wd_lock);
     for (;;) {
+        if (wd_quit) {
+            pthread_mutex_unlock(&wd_lock);
+            return NULL;
+        }
         if (wd_deadline == 0.0) {
             pthread_cond_wait(&wd_cond, &wd_lock);
             continue;
@@ -192,6 +197,26 @@ void util_watchdog_disarm(void)
     pthread_mutex_lock(&wd_lock);
     wd_deadline = 0.0;
     pthread_cond_signal(&wd_cond);
+    pthread_mutex_unlock(&wd_lock);
+}
+
+void util_watchdog_shutdown(void)
+{
+    pthread_mutex_lock(&wd_lock);
+    if (!wd_started) {
+        pthread_mutex_unlock(&wd_lock);
+        return;
+    }
+    wd_quit = true;
+    wd_deadline = 0.0;
+    pthread_cond_signal(&wd_cond);
+    pthread_mutex_unlock(&wd_lock);
+
+    pthread_join(wd_thread, NULL);
+
+    pthread_mutex_lock(&wd_lock);
+    wd_started = false;
+    wd_quit = false;
     pthread_mutex_unlock(&wd_lock);
 }
 

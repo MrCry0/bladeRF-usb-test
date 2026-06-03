@@ -115,3 +115,10 @@ void util_watchdog_arm(double seconds, const char *label);
 
 /** Disarm the watchdog. Safe to call when not armed. */
 void util_watchdog_disarm(void);
+
+/**
+ * Stop the watchdog thread and join it. Call once on the normal exit path so
+ * the helper thread does not linger. Safe to call when the watchdog was never
+ * armed. After this the watchdog can be armed again (a new thread is created).
+ */
+void util_watchdog_shutdown(void);

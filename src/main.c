@@ -552,6 +552,7 @@ int main(int argc, char **argv)
     }
 
     util_watchdog_set_on_fire(NULL, NULL);
+    util_watchdog_shutdown();
 
     finalize_summary(&rep);
     emit_report(&emit);
