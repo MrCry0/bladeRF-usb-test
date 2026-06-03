@@ -1,0 +1,6 @@
+bladerf-usb-tester (0.1.0-1) unstable; urgency=medium
+
+  * Initial release: USB link tester for bladeRF using firmware loopback.
+    Tests: usb-speed, throughput, integrity, overruns, jitter, latency.
+
+ -- Oleksandr Suvorov <cryosay@gmail.com>  Wed, 03 Jun 2026 12:00:00 +0300

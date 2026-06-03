@@ -1,0 +1,13 @@
+#!/usr/bin/make -f
+# Build with debhelper's Meson buildsystem, which runs `meson setup`,
+# `ninja`, and `ninja install` with the correct DESTDIR automatically.
+
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+
+%:
+	dh $@ --buildsystem=meson
+
+# Default to the system libbladeRF (do not pull in a subproject during a
+# package build).
+override_dh_auto_configure:
+	dh_auto_configure -- -Dbladerf_source=system

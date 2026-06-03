@@ -1,0 +1,30 @@
+Source: bladerf-usb-tester
+Section: science
+Priority: optional
+Maintainer: Oleksandr Suvorov <cryosay@gmail.com>
+Build-Depends:
+ debhelper-compat (= 13),
+ meson (>= 1.1),
+ ninja-build,
+ pkg-config,
+ libbladerf-dev (>= 2.2.0)
+Standards-Version: 4.6.2
+Homepage: https://github.com/Nuand/bladeRF
+Rules-Requires-Root: no
+
+Package: bladerf-usb-tester
+Architecture: any
+Depends:
+ ${shlibs:Depends},
+ ${misc:Depends},
+ libbladerf2 (>= 2.2.0),
+ libc6
+Description: USB link throughput and stability tester for bladeRF SDR devices
+ bladerf-usb-tester stresses the host-to-device USB link of a Nuand bladeRF
+ using the FX3 digital firmware loopback (BLADERF_LB_FIRMWARE). Because the
+ loopback lives entirely inside the FX3 USB microcontroller, every measurement
+ isolates the USB transport, the host controller, and the cable.
+ .
+ It runs throughput, data-integrity, overrun/underrun, throughput-jitter, and
+ round-trip-latency tests, and reports results as JSON and/or a human-readable
+ summary.
