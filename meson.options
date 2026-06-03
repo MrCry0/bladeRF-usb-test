@@ -1,0 +1,7 @@
+option(
+  'bladerf_source',
+  type: 'combo',
+  choices: ['system', 'local'],
+  value: 'system',
+  description: 'Where to find libbladeRF: the system install, or a local subproject build via the wrap fallback.',
+)

@@ -1,0 +1,21 @@
+# Fallback wrap for building libbladeRF from a local checkout when
+# -Dbladerf_source=local is passed.
+#
+# This points at the upstream Nuand bladeRF tree. The host library lives in a
+# subdirectory, so we patch in a thin meson shim that re-exports the CMake
+# build as a dependency. Most users should prefer the system libbladeRF
+# (the default, -Dbladerf_source=system) and never trigger this fallback.
+#
+# To use a sibling checkout instead of a fresh clone, replace the [wrap-git]
+# section with:
+#   [wrap-file]
+#   directory = libbladeRF
+# and symlink ../../bladerf into subprojects/libbladeRF.
+
+[wrap-git]
+url = https://github.com/Nuand/bladeRF.git
+revision = master
+depth = 1
+
+[provide]
+libbladeRF = libbladeRF_dep

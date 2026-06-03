@@ -57,3 +57,11 @@ dkms.conf
 # Claude Code
 CLAUDE.md
 .claude/
+
+# Meson / Ninja build output
+/build/
+/builddir/
+
+# Meson subproject checkouts (kept: *.wrap; ignored: cloned sources + packagecache)
+/subprojects/*/
+/subprojects/packagecache/
