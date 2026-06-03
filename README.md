@@ -1,0 +1,180 @@
+# bladerf-usb-tester
+
+USB link throughput and stability tester for bladeRF SDR devices using
+libbladeRF digital loopback mode.
+
+`bladerf-usb-tester` stresses the host↔device USB link of a Nuand bladeRF using
+the FX3 firmware loopback (`BLADERF_LB_FIRMWARE`). Because that loopback lives
+entirely inside the FX3 USB microcontroller — no RF, no FPGA DSP path — every
+measurement isolates the USB transport, the host controller, and the cable. It
+is a diagnostic for "is this USB link healthy?", not an RF test.
+
+The tool runs a sequence of independent tests, each of which prints a pass/fail
+line and a block of metrics, and reports machine-readable JSON and/or a
+human-readable summary.
+
+## Tests
+
+| ID           | What it measures                                            | Pass criterion |
+|--------------|-------------------------------------------------------------|----------------|
+| `usb-speed`  | USB speed tier vs. bandwidth needed for the sample rate     | link ceiling ≥ required bandwidth |
+| `throughput` | Sustained TX & RX sample rate through loopback              | TX and RX ≥ 90% of configured sample rate |
+| `integrity`  | Bit-perfect delivery of a known pattern through loopback    | errors below `--integrity-max-errors` (default: zero) |
+| `overruns`   | RX overrun / TX underrun event counts under load            | zero overruns and zero underruns |
+| `jitter`     | Per-epoch throughput variation (coefficient of variation)   | CV < `--jitter-max-cv` (default 5%) |
+| `latency`    | USB round-trip latency of tagged probe bursts               | mean RTT < `--latency-max-mean-us` (default 50 ms) |
+
+See [docs/tests.md](docs/tests.md) for the full specification of each test,
+including units, expected ranges for USB 3.0 vs USB 2.0, and caveats.
+
+## Building
+
+Requires Meson (≥ 1.1), Ninja, a C11 compiler, and libbladeRF (≥ 2.2) with its
+development headers.
+
+### Against the system libbladeRF (default)
+
+```bash
+meson setup build
+ninja -C build
+```
+
+The binary is `build/src/bladerf-usb-tester`.
+
+### Against a local libbladeRF build
+
+If libbladeRF is not installed system-wide, build it as a Meson subproject via
+the bundled wrap fallback:
+
+```bash
+meson setup build -Dbladerf_source=local
+ninja -C build
+```
+
+See `subprojects/libbladeRF.wrap`. To reuse an existing checkout, symlink it
+into `subprojects/libbladeRF` instead of letting the wrap clone a fresh copy.
+
+## Installing
+
+```bash
+meson install -C build            # honours --prefix / DESTDIR
+```
+
+This installs `bladerf-usb-tester` to `<prefix>/bin` and a version stamp to
+`<prefix>/share/bladerf-usb-tester/`.
+
+Distribution packages are described in [docs/packaging.md](docs/packaging.md);
+recipes live under `packaging/`.
+
+## Usage
+
+```
+bladerf-usb-tester [options]
+```
+
+### Output
+
+| Flag        | Effect |
+|-------------|--------|
+| `--json`    | Emit a single JSON object to **stdout** |
+| `--report`  | Emit a human-readable report (the default if neither flag is given) |
+| `--color`   | ANSI color the PASS/FAIL tags in the human report |
+
+When both `--json` and `--report` are passed, JSON owns stdout and the human
+report is written to stderr, so the two streams stay separable
+(`bladerf-usb-tester --json --report > report.json`).
+
+### Device selection (mutually exclusive; default: first device)
+
+| Flag              | Effect |
+|-------------------|--------|
+| `--serial <hex>`  | Open the device with this serial number |
+| `--instance <n>`  | Open the device at this instance index |
+
+### Common test knobs
+
+| Flag                      | Default      | Meaning |
+|---------------------------|--------------|---------|
+| `--duration <seconds>`    | `5.0`        | Per-test run time (float) |
+| `--sample-rate <sps>`     | `10000000`   | Sample rate in samples/second |
+| `--num-transfers <n>`     | `16`         | libbladeRF async transfer count |
+| `--buffer-size <samples>` | `8192`       | Samples per transfer buffer |
+| `--channels-2x`           | off          | Use 2-channel MIMO instead of SISO |
+| `--tests <list\|all>`     | `all`        | Comma-separated test IDs, or `all` |
+
+### Per-test knobs
+
+| Flag                              | Default | Test |
+|-----------------------------------|---------|------|
+| `--integrity-max-errors <n>`      | `0`     | integrity (0 = stop on first error) |
+| `--jitter-epoch <ms>`             | `200`   | jitter |
+| `--jitter-max-cv <pct>`           | `5.0`   | jitter |
+| `--latency-buffer-size <samples>` | `256`   | latency |
+| `--latency-probes <n>`            | `100`   | latency |
+| `--latency-warmup <n>`            | `5`     | latency |
+| `--latency-max-mean-us <us>`      | `50000` | latency |
+
+### Exit codes
+
+| Code | Meaning |
+|------|---------|
+| `0`  | All selected tests passed |
+| `1`  | At least one test failed |
+| `2`  | Fatal/init error (bad arguments, no device, FPGA not loaded, loopback unsupported, or watchdog timeout) |
+
+## Examples
+
+Run everything with both report styles, capturing JSON to a file:
+
+```bash
+bladerf-usb-tester --tests all --json --report > results.json
+```
+
+Quick integrity check on a specific device for 10 seconds:
+
+```bash
+bladerf-usb-tester --serial 83e3bb… --tests integrity --duration 10
+```
+
+Latency only, with a small transfer queue for a lower RTT floor:
+
+```bash
+bladerf-usb-tester --tests latency --num-transfers 4 --latency-buffer-size 256
+```
+
+### Example human report
+
+```
+bladerf-usb-tester v0.1.0
+Device: bladerf2  Serial: 83e3bb…  USB: SuperSpeed
+
+[PASS] usb-speed      USB SuperSpeed — sufficient for 10.00 Msps (need 40.0 MB/s, ceiling 375.0 MB/s)
+[PASS] throughput     TX 9.975 Msps (99.8%)  RX 9.960 Msps (99.6%)
+[PASS] integrity      49801234 samples checked — 0 errors (BER 0.000e+00)
+[PASS] overruns       0 RX overruns / 0 TX underruns in 5.0 s
+[PASS] jitter         CV 0.80% (threshold 5.0%)  delta 0.19 Msps p-p
+[PASS] latency        mean RTT 8430 us  p99 9050 us
+
+All 6 tests passed.
+```
+
+## Notes and limitations
+
+- The device must have its FPGA loaded and must support `BLADERF_LB_FIRMWARE`;
+  otherwise the tool exits with code 2 and an actionable message.
+- Firmware loopback is **not paced by the sample rate** — data flows at whatever
+  the USB link and FX3 FIFO sustain. The `throughput` test therefore reports the
+  real USB bandwidth, which on a healthy SuperSpeed link can exceed the
+  configured sample rate.
+- Concurrent full-rate TX **and** RX share one USB3 link (bulk OUT + bulk IN),
+  so the aggregate can hit the host controller's ceiling. If the streaming tests
+  show overruns or low throughput, try a larger `--buffer-size`, fewer
+  concurrent expectations, or a lower sample rate. See
+  [docs/tests.md](docs/tests.md).
+- A built-in watchdog guarantees the tool always terminates: if a libbladeRF
+  stream worker wedges during teardown (a known failure mode under heavy
+  overrun), the watchdog prints a diagnostic and exits with code 2.
+
+## License
+
+GPL-2.0-or-later — see [LICENSE](LICENSE).
