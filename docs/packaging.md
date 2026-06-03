@@ -21,17 +21,23 @@ tooling:
 
 ```bash
 mkdir -p debian/source
-cp packaging/deb/control  debian/control
-cp packaging/deb/rules    debian/rules
+cp packaging/deb/control   debian/control
+cp packaging/deb/rules     debian/rules
 cp packaging/deb/changelog debian/changelog
 chmod +x debian/rules
-echo 13            > debian/compat
-echo '3.0 (quilt)' > debian/source/format   # or '3.0 (native)'
+printf '3.0 (native)\n' > debian/source/format   # or '3.0 (quilt)'
 dpkg-buildpackage -us -uc -b
 ```
 
+The compat level is declared once, via the `debhelper-compat (= 13)`
+build-dependency in `control` — do **not** also create a `debian/compat`
+file, or dpkg will error on the duplicate.
+
 - `rules` uses `dh $@ --buildsystem=meson`, so debhelper runs `meson setup`,
   `ninja`, and the `DESTDIR` install automatically.
+- Verified: the recipe produces an installable
+  `bladerf-usb-tester_<version>_<arch>.deb` whose `Depends` resolves to
+  `libbladerf2 (>= 2.2.0)` and `libc6`.
 - Runtime dependencies: `libbladerf2 (>= 2.2.0)`, `libc6` (plus the
   auto-computed `${shlibs:Depends}`).
 - Build dependencies: `meson (>= 1.1)`, `ninja-build`, `pkg-config`,
