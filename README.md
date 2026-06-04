@@ -79,6 +79,7 @@ bladerf-usb-tester [options]
 | `--json`         | Emit a single JSON object to **stdout** |
 | `--report`       | Emit a human-readable report (the default if neither flag is given) |
 | `--color`        | ANSI color the PASS/FAIL tags in the human report |
+| `-v`, `--verbose` | Show libbladeRF's internal log output (silenced by default) |
 | `--help`         | Show the flag list and exit |
 | `--verbose-help` | Explain each test in detail (what it measures, method, pass criterion, how to read the result) and exit |
 
@@ -146,16 +147,20 @@ bladerf-usb-tester --tests latency --num-transfers 4 --latency-buffer-size 2048
 
 ### Example human report
 
+The report is **progressive**: the header prints when the run starts, each test's
+name appears the moment it begins, and its result is appended as soon as it
+completes (so a long run shows results as they land, not all at the end).
+
 ```
-bladerf-usb-tester v0.1.0
+bladerf-usb-tester v0.2.0
 Device: bladerf2  Serial: 83e3bb…  USB: SuperSpeed
 
-[PASS] usb-speed      USB SuperSpeed — sufficient for 61.44 Msps (need 245.8 MB/s, ceiling 375.0 MB/s)
-[PASS] throughput     TX 82.741 Msps / 330.9 MB/s (827.4%)  RX 82.676 Msps / 330.7 MB/s (826.8%)
-[PASS] integrity      165502976 samples checked — 0 errors (BER 0.000e+00)
-[PASS] overruns       0 RX overruns / 0 TX underruns in 2.0 s
-[PASS] jitter         CV 0.06% (threshold 5.0%)  delta 0.176 Msps p-p
-[PASS] latency        mean RTT 596 us  p99 892 us (100 probes)
+  usb-speed     [PASS] USB SuperSpeed — sufficient for 61.44 Msps (need 245.8 MB/s, ceiling 375.0 MB/s)
+  throughput    [PASS] TX 82.741 Msps / 330.9 MB/s (827.4%)  RX 82.676 Msps / 330.7 MB/s (826.8%)
+  integrity     [PASS] 165502976 samples checked — 0 errors (BER 0.000e+00)
+  overruns      [PASS] 0 RX overruns / 0 TX underruns in 2.0 s
+  jitter        [PASS] CV 0.06% (threshold 5.0%)  delta 0.176 Msps p-p
+  latency       [PASS] mean RTT 596 us  p99 892 us (100 probes)
 
 All 6 tests passed.
 ```

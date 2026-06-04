@@ -14,7 +14,7 @@ renders the aggregate result as JSON and/or a human-readable report.
 | `stream_async.{h,c}`  | Harness around the libbladeRF asynchronous stream API: init/start/join/deinit, buffer-size rounding, and shutdown-status classification |
 | `tests.{h,c}`         | Test IDs, shared `test_config`, per-test result structs, the dispatch table, name lookup |
 | `test_*.c`            | One translation unit per test, each exposing a single `test_<name>_run()` entry point |
-| `report.{h,c}`        | JSON object writer and human-report writer over the aggregated results |
+| `report.{h,c}`        | Single JSON-object writer and the streamed human-report writers (header / per-test begin+finish / summary) |
 | `util.{h,c}`          | Monotonic timing, checked allocation, statistics/percentiles, signal handlers, and the safety watchdog |
 
 Each test is registered in the `tests_table()` array in `tests.c`, indexed by
@@ -34,17 +34,24 @@ validate (FPGA configured? BLADERF_LB_FIRMWARE supported?) ──fail──► e
    │
 snapshot device identity (board, serial, USB speed, FW/FPGA versions)
    │
+print human header (stdout, or stderr when JSON also wants stdout)
+   │
 for each selected test, in enum order:
+   print test name (prefix)
    arm watchdog ─► test_*_run(dev, cfg, &result) ─► disarm watchdog
    │                  (sets loopback, configures streams, measures, tears down)
-   └─ accumulate pass/fail
+   print result line immediately ─► accumulate pass/fail
    │
-build report{ version, device, config, results[], summary }
-   │
-emit JSON (stdout) and/or human report (stdout or stderr)
+print human summary; emit the single JSON object (stdout)
    │
 exit 0 (all passed) / 1 (a test failed) / 2 (fatal)
 ```
+
+The human report is **streamed**, not buffered: `report_write_header` prints at
+startup, `report_begin_test` / `report_finish_test` bracket each test so its
+result appears the moment it lands, and `report_write_summary` closes the run.
+The JSON report is a single object, so it is still emitted once at the end (and
+flushed as a partial object by the watchdog on a timeout).
 
 Tests run sequentially; each fully sets up and tears down its own streaming
 before the next begins, so no two tests share streaming state.
@@ -131,10 +138,15 @@ invocation opens the device cleanly.
 
 ## Error handling
 
-Every libbladeRF call is checked. Errors are logged to stderr as
+Every libbladeRF call is checked. The tool's own errors are logged to stderr as
 `[ERROR] <call>: <bladerf_strerror(status)>` and propagated up as return codes;
 no library-layer function calls `exit()`. Fatal init problems (no device, FPGA
 not loaded, loopback unsupported) exit with code 2 from `main`. A test that
 merely fails its threshold returns 0 with `passed = false`, contributing exit
 code 1. Heap allocations go through `util_calloc_checked`, which reports OOM and
 returns NULL rather than aborting.
+
+libbladeRF's *own* internal logging (the `[LEVEL @ host/...]` lines) is silenced
+by default via `bladerf_log_set_verbosity(BLADERF_LOG_LEVEL_SILENT)`; `-v` raises
+it to `BLADERF_LOG_LEVEL_VERBOSE`. The tool's own `[ERROR]` diagnostics are
+unaffected, so the important failures are always visible.
