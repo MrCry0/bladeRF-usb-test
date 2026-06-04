@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `BLADERF_LB_FIRMWARE` digital loopback mode.
 - Six tests: `usb-speed`, `throughput`, `integrity`, `overruns`, `jitter`,
   `latency`.
+- Streaming tests use libbladeRF's asynchronous stream API, so concurrent TX/RX
+  firmware loopback runs and tears down cleanly.
 - Machine-readable JSON (`--json`) and human-readable (`--report`) output.
 - Device selection by serial (`--serial`) or instance index (`--instance`).
 - Meson + Ninja build with `system` and `local` libbladeRF sources.

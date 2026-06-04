@@ -55,22 +55,22 @@ any higher sample rate will fail.
 
 **Purpose.** Measure the achieved TX and RX sample rate over `--duration`.
 
-**Method.** Enable firmware loopback. Run TX and RX on separate threads, each
-with its own sync context. TX fills buffers with a constant pattern
-(`0x1234`/`0x5678` alternating `int16`) and calls `bladerf_sync_tx` in a tight
-loop; RX calls `bladerf_sync_rx`. Each thread counts samples and its own elapsed
-time. Rates: `samples / elapsed`. Throughput (MB/s) = rate(Msps) × 4. Efficiency
-= rate ÷ configured sample rate.
+**Method.** Enable firmware loopback. Run async TX and RX streams, each on its
+own thread. The TX callback fills a constant pattern (`0x1234`/`0x5678`
+alternating `int16`); each callback counts the samples it moves. Rates:
+`samples / elapsed`. Throughput (MB/s) = rate(Msps) × 4. Efficiency = rate ÷
+configured sample rate.
 
 **Pass / fail.** Pass when both TX and RX efficiency ≥ 90%.
 
-**Caveats.** Because loopback is not sample-rate-paced, efficiency can exceed
-100% (the link is faster than the configured rate); that still passes. Running
-full-rate TX and RX simultaneously puts bulk-OUT and bulk-IN traffic on the same
-USB3 link, so the aggregate can saturate the host controller and either direction
-can be starved — surfacing as reduced throughput or transfer timeouts. This is a
-real property of the link under test. If you want a cleaner one-way figure, raise
-`--buffer-size` (e.g. 32768) and/or lower the sample rate.
+**Caveats.** Because loopback is not sample-rate-paced, efficiency can far exceed
+100% — the link runs at full USB speed, so on a healthy SuperSpeed host both
+directions typically report well above the configured rate (e.g. ~80 Msps for a
+10 Msps configuration), which still passes. Full-rate TX and RX share one USB3
+link (bulk-OUT + bulk-IN); on a host controller that cannot sustain the combined
+rate, throughput drops or the `overruns` test shows events. The async streaming
+model keeps both directions flowing without the FIFO stalls or teardown hangs the
+synchronous API exhibited here.
 
 **JSON fields.** `duration_s`, `configured_sample_rate_sps`, `tx_samples`,
 `rx_samples`, `tx_rate_msps`, `rx_rate_msps`, `tx_throughput_mbps`,
@@ -93,8 +93,10 @@ first RX buffer it scans for a position whose reconstructed counter
 records the offset. Thereafter it predicts each sample from the running counter
 and compares. The alignment window is at most `buffer_size` samples.
 
-The TX feeder runs on its own thread; after the verify phase the receiver keeps
-draining until TX stops, so TX never blocks on a full FIFO during teardown.
+TX and RX run as concurrent async streams. The TX callback fills each buffer
+with the continuous counter (continuing across buffers); the RX callback runs the
+alignment-and-verify above. The buffers libbladeRF submits before the first TX
+callback carry no pattern, so the alignment scan skips them at startup.
 
 **Pass / fail.** With `--integrity-max-errors 0` (default), the test stops at the
 first error and passes only with zero errors. With a positive threshold `n`, it
@@ -116,18 +118,11 @@ locked), `passed`.
 **Purpose.** Measure how often the streaming pipeline loses sync under sustained
 load — the primary field failure mode.
 
-**Method.** Enable firmware loopback and stream TX and RX concurrently using the
-`BLADERF_FORMAT_SC16_Q11_META` format. After each `bladerf_sync_rx`, the
-metadata `status` field is checked for `BLADERF_META_STATUS_OVERRUN`; after each
-`bladerf_sync_tx`, for `BLADERF_META_STATUS_UNDERRUN`. A `BLADERF_ERR_TIME_PAST`
-return is also counted as an overrun event. TX uses `BLADERF_META_FLAG_TX_NOW`
-and RX uses `BLADERF_META_FLAG_RX_NOW`, so neither side manages timestamps. The
-time of the first event in each direction is recorded.
-
-> Implementation note: the spec describes the async callback API for this test;
-> this implementation uses the synchronous-with-metadata path instead. It yields
-> the same overrun/underrun event counts while keeping the whole tool on one
-> streaming model (see [architecture.md](architecture.md)).
+**Method.** Enable firmware loopback and run concurrent async TX and RX streams.
+As in the libbladeRF reference loopback test, each callback inspects the
+`meta->status` field: the RX callback counts `BLADERF_META_STATUS_OVERRUN`, the
+TX callback counts `BLADERF_META_STATUS_UNDERRUN`. The time of the first event in
+each direction is recorded.
 
 **Pass / fail.** Pass with zero overruns **and** zero underruns over the run.
 
@@ -142,15 +137,18 @@ time of the first event in each direction is recorded.
 **Purpose.** Measure variation in per-burst throughput to expose USB scheduling
 jitter, OS interference (IRQ storms, scheduler preemption), and hub congestion.
 
-**Method.** Split `--duration` into `M = floor(duration / epoch)` epochs of
-`--jitter-epoch` ms. Each epoch submits one TX burst of ≈ one epoch worth of
-samples and times the `bladerf_sync_tx` call; burst throughput = samples ÷
-elapsed. Across epochs the test computes mean, stddev, min, max, peak-to-peak,
-coefficient of variation `CV = stddev/mean × 100`, and the p95/p99 percentiles.
+**Method.** A continuous async TX stream (drained by a concurrent async RX
+stream so the loopback FIFO never stalls) runs for the whole `--duration`. The TX
+callback accumulates a shared atomic sample counter. The main thread samples that
+counter at each epoch boundary — `M = floor(duration / epoch)` epochs of
+`--jitter-epoch` ms — and computes that epoch's throughput as
+`Δsamples / Δtime`. Across epochs the test computes mean, stddev, min, max,
+peak-to-peak, coefficient of variation `CV = stddev/mean × 100`, and the p95/p99
+percentiles.
 
-This is intentionally a TX-only measurement. In firmware loopback the looped-back
-RX FIFO is not drained here, so on long runs backpressure can reduce throughput —
-that backpressure is part of the jitter being characterised.
+Sampling the continuous pipeline (rather than timing isolated bursts) is what
+exposes USB scheduling jitter: a stall in any epoch shows up directly as that
+epoch's reduced throughput.
 
 **Pass / fail.** Pass when `CV < --jitter-max-cv` (default 5.0%).
 
@@ -171,27 +169,26 @@ the FPGA timestamp engine, so hardware timestamps are meaningless here. The test
 uses `CLOCK_MONOTONIC` on the host exclusively. The measured RTT is
 `t_rx_host − t_tx_host`.
 
-**Method.** Configure TX and RX with `--latency-buffer-size` (default 256) to
-minimise buffering delay. Each probe is a burst whose first four `int16` words
-encode a 64-bit probe id (low word first) together with a fixed `0xA5A5` marker
-so the header is never mistaken for the zero filler; the rest is zero. For each
-of `--latency-probes` probes: timestamp, `bladerf_sync_tx`, then drain RX
-(scanning each buffer for the matching header) until the probe reappears, and
-record `(t_rx − t_tx) × 1e6` µs. The first `--latency-warmup` probes are
-discarded from the statistics (pipeline fill). Reported stats: mean, stddev,
-min, max, p50, p95, p99.
+**Method.** Run concurrent async TX and RX streams with a small buffer size
+(`--latency-buffer-size`, default 2048 — the async-API minimum, rounded up to a
+multiple of 2048). Every TX buffer begins with a probe header: two samples
+encoding a 32-bit sequence number followed by a fixed `0xA5A5`/`0xA5A5` marker so
+it is never mistaken for the zero filler. When the TX callback emits sequence N
+it records `t_tx[N]` from `CLOCK_MONOTONIC`. The RX callback scans each received
+buffer for the marker, recovers N, and records `(t_rx − t_tx[N]) × 1e6` µs. The
+first `--latency-warmup` matches are discarded (pipeline fill); collection stops
+after `--latency-probes` matches. Reported stats: mean, stddev, min, max, p50,
+p95, p99.
 
 **Pass / fail.** Pass when `mean_rtt_us < --latency-max-mean-us` (default
-50 000 µs = 50 ms). A healthy SuperSpeed round-trip is typically 2–15 ms,
-depending on transfer size and host controller.
+50 000 µs = 50 ms). A healthy SuperSpeed round-trip through firmware loopback is
+typically well under a millisecond at the default buffer size.
 
 **Important caveat — the buffering floor.** The RTT includes libbladeRF's
-host-side transfer queue depth: `num_transfers × buffer duration`. With
-`num_transfers = 16` and 8192-sample buffers at 10 Msps, each transfer holds
-~0.8 ms and 16 in flight ≈ a 13 ms floor. This is not a bug. For a lower floor,
-reduce `--num-transfers` and `--latency-buffer-size`. The test emits a `[WARN]`
-when `num_transfers × latency_buffer_size / sample_rate` exceeds half the mean
-threshold.
+host-side transfer queue depth: `num_transfers × buffer duration`. This is not a
+bug. For a lower floor, reduce `--num-transfers` and `--latency-buffer-size`. The
+test emits a `[WARN]` when `num_transfers × latency_buffer_size / sample_rate`
+exceeds half the mean threshold.
 
 **JSON fields.** `probe_count`, `warmup_probes`, `measured_probes`,
 `buffer_size_samples`, `mean_rtt_us`, `stddev_rtt_us`, `min_rtt_us`,
@@ -204,11 +201,15 @@ threshold.
 
 - **Bidirectional saturation.** Full-rate TX and RX simultaneously place bulk-OUT
   and bulk-IN traffic on the same USB3 link. On host controllers that cannot
-  sustain the combined rate, the streaming tests (`throughput`, `integrity`,
-  `overruns`) will report overruns, reduced throughput, or transfer timeouts.
-  This is a genuine measurement of the link, not a tool defect.
-- **libbladeRF teardown wedge.** At high USB rates an internal sync worker can
-  overrun and wedge inside libusb so that libbladeRF's own teardown blocks. The
-  tool's watchdog (see [architecture.md](architecture.md)) bounds every test and
-  force-exits with code 2 if this happens; the next invocation opens the device
-  cleanly. Larger `--buffer-size` values make this far less likely.
+  sustain the combined rate, the streaming tests will report overruns or reduced
+  throughput. This is a genuine measurement of the link, not a tool defect.
+- **Shutdown timeout (benign).** Once one direction stops, the FX3 stops echoing,
+  so the other direction's in-flight async transfers can return
+  `BLADERF_ERR_TIMEOUT` while draining at shutdown. The tool treats that as a
+  successful completion (see `async_status_ok` in
+  [architecture.md](architecture.md)), since it only happens after the test's
+  measurement window.
+- **Watchdog backstop.** A per-test watchdog still bounds every test and
+  force-exits with code 2 (flushing a partial report) if any libbladeRF/libusb
+  call were to hang unexpectedly. With the asynchronous streaming model this is a
+  safety net, not a routinely-hit path.
