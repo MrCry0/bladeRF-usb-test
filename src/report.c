@@ -236,41 +236,54 @@ void report_write_json(FILE *out, const struct report *rep)
     fputs("}\n", out);
 }
 
-void report_write_human(FILE *out, const struct report *rep, bool color)
+void report_write_header(FILE *out, const struct report *rep)
+{
+    fprintf(out, "bladerf-usb-tester v%s\n", rep->version);
+    fprintf(out, "Device: %s  Serial: %s  USB: %s\n\n", rep->device.board,
+            rep->device.serial, rep->device.usb_speed);
+    fflush(out);
+}
+
+void report_begin_test(FILE *out, const struct test_result *res)
+{
+    /* Print the test name (the prefix) when the test starts, with no newline;
+     * the tag and result are appended by report_finish_test() the moment the
+     * test completes. Name-first avoids carriage-return tricks, so the output
+     * is clean whether the stream is a terminal or a redirected file. */
+    fprintf(out, "  %-13s ", res->name);
+    fflush(out);
+}
+
+void report_finish_test(FILE *out, const struct test_result *res, bool color)
 {
     const char *pass_col = color ? COL_GREEN : "";
     const char *fail_col = color ? COL_RED : "";
     const char *reset = color ? COL_RESET : "";
-    size_t i;
+    const char *tag;
+    const char *col;
 
-    fprintf(out, "bladerf-usb-tester v%s\n", rep->version);
-    fprintf(out, "Device: %s  Serial: %s  USB: %s\n\n", rep->device.board,
-            rep->device.serial, rep->device.usb_speed);
-
-    for (i = 0; i < rep->result_count; i++) {
-        const struct test_result *res = &rep->results[i];
-        const char *tag;
-        const char *col;
-
-        if (!res->ran) {
-            tag = "SKIP";
-            col = "";
-        } else if (res->passed) {
-            tag = "PASS";
-            col = pass_col;
-        } else {
-            tag = "FAIL";
-            col = fail_col;
-        }
-
-        fprintf(out, "[%s%s%s] %-13s %s\n", col, tag, reset, res->name,
-                res->summary);
+    /* A begun test ends as PASS, or FAIL for everything else — a failed
+     * threshold, a fatal error, or a watchdog timeout. The summary text
+     * distinguishes those cases. */
+    if (res->ran && res->passed) {
+        tag = "PASS";
+        col = pass_col;
+    } else {
+        tag = "FAIL";
+        col = fail_col;
     }
 
+    fprintf(out, "[%s%s%s] %s\n", col, tag, reset, res->summary);
+    fflush(out);
+}
+
+void report_write_summary(FILE *out, const struct report *rep)
+{
     fputc('\n', out);
     if (rep->overall_passed) {
         fprintf(out, "All %u tests passed.\n", rep->total_tests);
     } else {
         fprintf(out, "%u of %u tests failed.\n", rep->failed, rep->total_tests);
     }
+    fflush(out);
 }

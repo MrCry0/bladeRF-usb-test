@@ -26,14 +26,30 @@ struct report {
     bool overall_passed;
 };
 
-/**
- * Write the human-readable report (the @c --report format) to @p out.
- *
- * @param[in]   out      Destination stream.
- * @param[in]   rep      Aggregated results.
- * @param[in]   color    Emit ANSI color for PASS/FAIL when true.
+/*
+ * Progressive human-report output. The report is streamed, not buffered: the
+ * header prints when the run starts, each test's prefix prints when it begins,
+ * and its result prints the moment it completes. Call order per run:
+ *   report_write_header
+ *   for each test: report_begin_test ... report_finish_test
+ *   report_write_summary
  */
-void report_write_human(FILE *out, const struct report *rep, bool color);
+
+/** Print the device/version header (once, at startup). */
+void report_write_header(FILE *out, const struct report *rep);
+
+/** Print a test's prefix when it begins (no trailing newline). */
+void report_begin_test(FILE *out, const struct test_result *res);
+
+/**
+ * Complete the line begun by report_begin_test() with the test's result.
+ *
+ * @param[in]   color   Emit ANSI color for the PASS/FAIL/TIME tag when true.
+ */
+void report_finish_test(FILE *out, const struct test_result *res, bool color);
+
+/** Print the closing pass/fail summary. */
+void report_write_summary(FILE *out, const struct report *rep);
 
 /**
  * Write the single top-level JSON object (the @c --json format) to @p out.
