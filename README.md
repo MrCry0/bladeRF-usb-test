@@ -109,7 +109,7 @@ report is written to stderr, so the two streams stay separable
 | `--integrity-max-errors <n>`      | `0`     | integrity (0 = stop on first error) |
 | `--jitter-epoch <ms>`             | `200`   | jitter |
 | `--jitter-max-cv <pct>`           | `5.0`   | jitter |
-| `--latency-buffer-size <samples>` | `256`   | latency |
+| `--latency-buffer-size <samples>` | `2048`  | latency (rounded up to a multiple of 2048) |
 | `--latency-probes <n>`            | `100`   | latency |
 | `--latency-warmup <n>`            | `5`     | latency |
 | `--latency-max-mean-us <us>`      | `50000` | latency |
@@ -139,7 +139,7 @@ bladerf-usb-tester --serial 83e3bb… --tests integrity --duration 10
 Latency only, with a small transfer queue for a lower RTT floor:
 
 ```bash
-bladerf-usb-tester --tests latency --num-transfers 4 --latency-buffer-size 256
+bladerf-usb-tester --tests latency --num-transfers 4 --latency-buffer-size 2048
 ```
 
 ### Example human report
@@ -149,11 +149,11 @@ bladerf-usb-tester v0.1.0
 Device: bladerf2  Serial: 83e3bb…  USB: SuperSpeed
 
 [PASS] usb-speed      USB SuperSpeed — sufficient for 10.00 Msps (need 40.0 MB/s, ceiling 375.0 MB/s)
-[PASS] throughput     TX 9.975 Msps (99.8%)  RX 9.960 Msps (99.6%)
-[PASS] integrity      49801234 samples checked — 0 errors (BER 0.000e+00)
-[PASS] overruns       0 RX overruns / 0 TX underruns in 5.0 s
-[PASS] jitter         CV 0.80% (threshold 5.0%)  delta 0.19 Msps p-p
-[PASS] latency        mean RTT 8430 us  p99 9050 us
+[PASS] throughput     TX 82.741 Msps (827.4%)  RX 82.676 Msps (826.8%)
+[PASS] integrity      165502976 samples checked — 0 errors (BER 0.000e+00)
+[PASS] overruns       0 RX overruns / 0 TX underruns in 2.0 s
+[PASS] jitter         CV 0.06% (threshold 5.0%)  delta 0.176 Msps p-p
+[PASS] latency        mean RTT 596 us  p99 892 us (100 probes)
 
 All 6 tests passed.
 ```
@@ -166,14 +166,17 @@ All 6 tests passed.
   the USB link and FX3 FIFO sustain. The `throughput` test therefore reports the
   real USB bandwidth, which on a healthy SuperSpeed link can exceed the
   configured sample rate.
+- The streaming tests use libbladeRF's **asynchronous** stream API so that TX
+  and RX run concurrently without the FIFO stalls or teardown hangs the
+  synchronous API exhibited on firmware loopback. Buffer sizes are rounded up to
+  the async-API minimum (a multiple of 2048 samples).
 - Concurrent full-rate TX **and** RX share one USB3 link (bulk OUT + bulk IN),
   so the aggregate can hit the host controller's ceiling. If the streaming tests
-  show overruns or low throughput, try a larger `--buffer-size`, fewer
-  concurrent expectations, or a lower sample rate. See
-  [docs/tests.md](docs/tests.md).
-- A built-in watchdog guarantees the tool always terminates: if a libbladeRF
-  stream worker wedges during teardown (a known failure mode under heavy
-  overrun), the watchdog prints a diagnostic and exits with code 2.
+  show overruns or low throughput, try a larger `--buffer-size` or a lower sample
+  rate. See [docs/tests.md](docs/tests.md).
+- A built-in watchdog is a backstop that guarantees the tool always terminates:
+  if any libbladeRF/libusb call were to hang, the watchdog flushes a partial
+  report and exits with code 2.
 
 ## License
 
