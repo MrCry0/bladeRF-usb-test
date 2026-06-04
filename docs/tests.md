@@ -21,8 +21,8 @@ throughput well above the configured sample rate.
 ## `usb-speed` — USB speed tier detection
 
 **Purpose.** A sanity gate before any bandwidth-dependent test: detect whether
-the device enumerated at USB 3.0 SuperSpeed or USB 2.0 High-Speed and warn if
-the link cannot carry the bandwidth implied by the configured sample rate.
+the device enumerated at USB 3.0 SuperSpeed or USB 2.0 High-Speed and warn if the
+link cannot carry a **full-rate** bladeRF stream.
 
 **Method.** Query `bladerf_device_speed()` and map it to a tier. (Note: the tier
 comes from `bladerf_device_speed()`, not a `usb_speed` field of
@@ -36,30 +36,38 @@ USB protocol overhead:
 | High-Speed (2.0)| 60 MB/s     | 45 MB/s           |
 | Unknown         | 0           | 0                 |
 
-Required bandwidth = `sample_rate × 4 × channels / 1e6` MB/s.
+The gate is a **fixed reference rate of 61.44 Msps** — the AD9361's maximum
+16-bit (SC16Q11) sample rate — rather than the configured `--sample-rate`, so the
+test answers "can this link carry a full-rate bladeRF stream?" regardless of how
+the other tests are configured. Required bandwidth =
+`61.44e6 × 4 × channels / 1e6` MB/s = 245.76 MB/s (SISO), 491.52 MB/s (MIMO).
 
 **Pass / fail.** Pass when the practical ceiling ≥ required bandwidth. On
 failure the test also prints a loud `[WARN]` to stderr, because an insufficient
 link invalidates the other tests even if `usb-speed` itself is skipped.
 
-**Expected ranges.** A bladeRF on SuperSpeed easily carries 10 Msps (40 MB/s).
-On High-Speed, 10 Msps (40 MB/s) is right at the edge of the 45 MB/s ceiling and
-any higher sample rate will fail.
+**Expected ranges.** SuperSpeed (375 MB/s) comfortably covers the 245.76 MB/s a
+full-rate SISO stream needs, and also a 491.52 MB/s 2-channel stream. High-Speed
+(45 MB/s) cannot carry full rate and fails — a bladeRF on a USB 2.0 port is the
+canonical FAIL.
 
-**JSON fields.** `usb_speed`, `usb_speed_raw`, `theoretical_max_mbps`,
-`practical_ceiling_mbps`, `required_mbps_at_sample_rate`, `sufficient`, `passed`.
+**JSON fields.** `usb_speed`, `usb_speed_raw`, `theoretical_max_mbytes_per_sec`,
+`practical_ceiling_mbytes_per_sec`, `test_rate_msps`,
+`required_mbytes_per_sec_at_test_rate`, `sufficient`, `passed`.
 
 ---
 
 ## `throughput` — sustained USB bandwidth
 
-**Purpose.** Measure the achieved TX and RX sample rate over `--duration`.
+**Purpose.** Measure the achieved TX and RX throughput over `--duration`, in both
+sample rate (Msps) and byte rate (MB/s).
 
 **Method.** Enable firmware loopback. Run async TX and RX streams, each on its
 own thread. The TX callback fills a constant pattern (`0x1234`/`0x5678`
 alternating `int16`); each callback counts the samples it moves. Rates:
-`samples / elapsed`. Throughput (MB/s) = rate(Msps) × 4. Efficiency = rate ÷
-configured sample rate.
+`samples / elapsed`; byte rate (MB/s) = rate(Msps) × 4; efficiency = rate ÷
+configured sample rate. Both the Msps and MB/s figures appear in the human report
+and the JSON.
 
 **Pass / fail.** Pass when both TX and RX efficiency ≥ 90%.
 
@@ -73,8 +81,9 @@ model keeps both directions flowing without the FIFO stalls or teardown hangs th
 synchronous API exhibited here.
 
 **JSON fields.** `duration_s`, `configured_sample_rate_sps`, `tx_samples`,
-`rx_samples`, `tx_rate_msps`, `rx_rate_msps`, `tx_throughput_mbps`,
-`rx_throughput_mbps`, `tx_efficiency_pct`, `rx_efficiency_pct`, `passed`.
+`rx_samples`, `tx_rate_msps`, `rx_rate_msps`, `tx_throughput_mbytes_per_sec`,
+`rx_throughput_mbytes_per_sec`, `tx_efficiency_pct`, `rx_efficiency_pct`,
+`passed`.
 
 ---
 
