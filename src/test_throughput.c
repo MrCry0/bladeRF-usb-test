@@ -160,8 +160,9 @@ int test_throughput_run(struct bladerf *dev, const struct test_config *cfg,
     }
 
     snprintf(out->summary, sizeof(out->summary),
-             "TX %.3f Msps (%.1f%%)  RX %.3f Msps (%.1f%%)", r->tx_rate_msps,
-             r->tx_efficiency_pct, r->rx_rate_msps, r->rx_efficiency_pct);
+             "TX %.3f Msps / %.1f MB/s (%.1f%%)  RX %.3f Msps / %.1f MB/s (%.1f%%)",
+             r->tx_rate_msps, r->tx_throughput_mbps, r->tx_efficiency_pct,
+             r->rx_rate_msps, r->rx_throughput_mbps, r->rx_efficiency_pct);
 
 cleanup_modules:
     if (tx_enabled) {
