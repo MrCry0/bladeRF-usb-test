@@ -59,7 +59,8 @@ struct usb_speed_result {
     int usb_speed_raw;                /**< Raw bladerf_dev_speed enum value. */
     double theoretical_max_mbps;      /**< Raw wire bandwidth ceiling (MB/s). */
     double practical_ceiling_mbps;    /**< 60% usable ceiling (MB/s). */
-    double required_mbps_at_sample_rate; /**< Need for configured sample rate. */
+    double test_rate_msps;            /**< Reference rate gated against (Msps). */
+    double required_mbps_at_test_rate; /**< MB/s needed at the reference rate. */
     bool sufficient;                  /**< Practical ceiling >= required. */
 };
 
@@ -164,6 +165,7 @@ struct test_descriptor {
     test_id id;
     const char *name;       /**< ID string for --tests and JSON "test" field. */
     const char *description; /**< Short human description (for --help). */
+    const char *details;    /**< Multi-line explanation (for --verbose-help). */
     test_run_fn run;
 };
 

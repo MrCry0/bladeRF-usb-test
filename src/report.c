@@ -58,10 +58,11 @@ static void json_usb_speed(FILE *out, const struct usb_speed_result *r)
     fputs("      \"usb_speed\": ", out);
     json_escape(out, r->usb_speed);
     fprintf(out, ",\n      \"usb_speed_raw\": %d,\n", r->usb_speed_raw);
-    fprintf(out, "      \"theoretical_max_mbps\": %.3f,\n", r->theoretical_max_mbps);
-    fprintf(out, "      \"practical_ceiling_mbps\": %.3f,\n", r->practical_ceiling_mbps);
-    fprintf(out, "      \"required_mbps_at_sample_rate\": %.3f,\n",
-            r->required_mbps_at_sample_rate);
+    fprintf(out, "      \"theoretical_max_mbytes_per_sec\": %.3f,\n", r->theoretical_max_mbps);
+    fprintf(out, "      \"practical_ceiling_mbytes_per_sec\": %.3f,\n", r->practical_ceiling_mbps);
+    fprintf(out, "      \"test_rate_msps\": %.3f,\n", r->test_rate_msps);
+    fprintf(out, "      \"required_mbytes_per_sec_at_test_rate\": %.3f,\n",
+            r->required_mbps_at_test_rate);
     fputs("      \"sufficient\": ", out);
     json_bool(out, r->sufficient);
     fputs(",\n", out);
@@ -76,8 +77,8 @@ static void json_throughput(FILE *out, const struct throughput_result *r)
     fprintf(out, "      \"rx_samples\": %llu,\n", (unsigned long long)r->rx_samples);
     fprintf(out, "      \"tx_rate_msps\": %.4f,\n", r->tx_rate_msps);
     fprintf(out, "      \"rx_rate_msps\": %.4f,\n", r->rx_rate_msps);
-    fprintf(out, "      \"tx_throughput_mbps\": %.4f,\n", r->tx_throughput_mbps);
-    fprintf(out, "      \"rx_throughput_mbps\": %.4f,\n", r->rx_throughput_mbps);
+    fprintf(out, "      \"tx_throughput_mbytes_per_sec\": %.4f,\n", r->tx_throughput_mbps);
+    fprintf(out, "      \"rx_throughput_mbytes_per_sec\": %.4f,\n", r->rx_throughput_mbps);
     fprintf(out, "      \"tx_efficiency_pct\": %.2f,\n", r->tx_efficiency_pct);
     fprintf(out, "      \"rx_efficiency_pct\": %.2f,\n", r->rx_efficiency_pct);
 }

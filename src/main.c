@@ -63,6 +63,7 @@ enum {
     OPT_LATENCY_WARMUP,
     OPT_LATENCY_MAX_MEAN_US,
     OPT_HELP,
+    OPT_VERBOSE_HELP,
     OPT_VERSION,
 };
 
@@ -185,6 +186,7 @@ static void print_usage(FILE *out, const char *prog)
 
     fprintf(out, "Other:\n"
                  "  --help                    Show this help and exit\n"
+                 "  --verbose-help            Explain each test in detail and exit\n"
                  "  --version                 Show version and exit\n\n");
 
     fprintf(out, "Available tests (for --tests):\n");
@@ -192,6 +194,34 @@ static void print_usage(FILE *out, const char *prog)
         fprintf(out, "  %-12s %s\n", tbl[i].name, tbl[i].description);
     }
     fprintf(out, "\nExit codes: 0 all passed, 1 a test failed, 2 fatal error.\n");
+}
+
+/* Detailed per-test explanations for --verbose-help. */
+static void print_verbose_help(FILE *out, const char *prog)
+{
+    const struct test_descriptor *tbl = tests_table();
+    size_t i;
+
+    fprintf(out,
+            "bladerf-usb-tester v%s — detailed test reference\n\n"
+            "Each test runs over the FX3 firmware loopback (BLADERF_LB_FIRMWARE),\n"
+            "which echoes data entirely inside the USB microcontroller — no RF and\n"
+            "no FPGA DSP — so every measurement isolates the USB link, the host\n"
+            "controller, and the cable. Run a subset with --tests <list>.\n\n"
+            "Run `%s --help` for the full flag list.\n",
+            BUT_VERSION, prog);
+
+    for (i = 0; i < TEST_COUNT; i++) {
+        fprintf(out, "\n%s — %s\n", tbl[i].name, tbl[i].description);
+        if (tbl[i].details != NULL) {
+            fprintf(out, "%s\n", tbl[i].details);
+        }
+    }
+
+    fprintf(out,
+            "\nExit codes: 0 = all selected tests passed, 1 = at least one failed,\n"
+            "2 = fatal/init error (bad args, no device, FPGA not loaded, loopback\n"
+            "unsupported, or watchdog timeout).\n");
 }
 
 /* Parse helpers: return 0 on success, -1 on parse error. */
@@ -299,6 +329,7 @@ int main(int argc, char **argv)
         {"latency-warmup", required_argument, NULL, OPT_LATENCY_WARMUP},
         {"latency-max-mean-us", required_argument, NULL, OPT_LATENCY_MAX_MEAN_US},
         {"help", no_argument, NULL, OPT_HELP},
+        {"verbose-help", no_argument, NULL, OPT_VERBOSE_HELP},
         {"version", no_argument, NULL, OPT_VERSION},
         {NULL, 0, NULL, 0},
     };
@@ -432,6 +463,9 @@ int main(int argc, char **argv)
                 break;
             case OPT_HELP:
                 print_usage(stdout, argv[0]);
+                return EXIT_ALL_PASSED;
+            case OPT_VERBOSE_HELP:
+                print_verbose_help(stdout, argv[0]);
                 return EXIT_ALL_PASSED;
             case OPT_VERSION: {
                 struct bladerf_version lib;
