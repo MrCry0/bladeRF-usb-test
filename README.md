@@ -17,8 +17,8 @@ human-readable summary.
 
 | ID           | What it measures                                            | Pass criterion |
 |--------------|-------------------------------------------------------------|----------------|
-| `usb-speed`  | USB speed tier vs. bandwidth needed for the sample rate     | link ceiling ≥ required bandwidth |
-| `throughput` | Sustained TX & RX sample rate through loopback              | TX and RX ≥ 90% of configured sample rate |
+| `usb-speed`  | USB speed tier vs. bandwidth for a full-rate (61.44 Msps) stream | link ceiling ≥ required bandwidth |
+| `throughput` | Sustained TX & RX throughput through loopback, in Msps and MB/s  | TX and RX ≥ 90% of configured sample rate |
 | `integrity`  | Bit-perfect delivery of a known pattern through loopback    | errors below `--integrity-max-errors` (default: zero) |
 | `overruns`   | RX overrun / TX underrun event counts under load            | zero overruns and zero underruns |
 | `jitter`     | Per-epoch throughput variation (coefficient of variation)   | CV < `--jitter-max-cv` (default 5%) |
@@ -74,11 +74,13 @@ bladerf-usb-tester [options]
 
 ### Output
 
-| Flag        | Effect |
-|-------------|--------|
-| `--json`    | Emit a single JSON object to **stdout** |
-| `--report`  | Emit a human-readable report (the default if neither flag is given) |
-| `--color`   | ANSI color the PASS/FAIL tags in the human report |
+| Flag             | Effect |
+|------------------|--------|
+| `--json`         | Emit a single JSON object to **stdout** |
+| `--report`       | Emit a human-readable report (the default if neither flag is given) |
+| `--color`        | ANSI color the PASS/FAIL tags in the human report |
+| `--help`         | Show the flag list and exit |
+| `--verbose-help` | Explain each test in detail (what it measures, method, pass criterion, how to read the result) and exit |
 
 When both `--json` and `--report` are passed, JSON owns stdout and the human
 report is written to stderr, so the two streams stay separable
@@ -148,8 +150,8 @@ bladerf-usb-tester --tests latency --num-transfers 4 --latency-buffer-size 2048
 bladerf-usb-tester v0.1.0
 Device: bladerf2  Serial: 83e3bb…  USB: SuperSpeed
 
-[PASS] usb-speed      USB SuperSpeed — sufficient for 10.00 Msps (need 40.0 MB/s, ceiling 375.0 MB/s)
-[PASS] throughput     TX 82.741 Msps (827.4%)  RX 82.676 Msps (826.8%)
+[PASS] usb-speed      USB SuperSpeed — sufficient for 61.44 Msps (need 245.8 MB/s, ceiling 375.0 MB/s)
+[PASS] throughput     TX 82.741 Msps / 330.9 MB/s (827.4%)  RX 82.676 Msps / 330.7 MB/s (826.8%)
 [PASS] integrity      165502976 samples checked — 0 errors (BER 0.000e+00)
 [PASS] overruns       0 RX overruns / 0 TX underruns in 2.0 s
 [PASS] jitter         CV 0.06% (threshold 5.0%)  delta 0.176 Msps p-p
