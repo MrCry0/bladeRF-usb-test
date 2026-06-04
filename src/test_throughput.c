@@ -3,21 +3,21 @@
  * @brief throughput test: measure sustained TX and RX sample rates through
  *        BLADERF_LB_FIRMWARE loopback over the configured duration.
  *
- * TX and RX each run on their own thread with their own sync context (the
- * libbladeRF sync API is not safe to share a single context across directions).
- * Following the libbladeRF reference pattern, each thread configures, enables,
- * and disables its own module — tearing a streaming worker down from a
- * different thread can hang. The RX thread is launched first so the consumer is
- * draining before TX starts filling the loopback FIFO. Each thread owns its own
- * counters, read only after both are joined.
+ * Uses the asynchronous stream API. TX and RX each run their own stream on
+ * their own thread; the per-direction callbacks count samples and return the
+ * buffer they were handed (resubmitting it). The main thread waits out the
+ * duration, sets a shared stop flag, and joins — the callbacks then return
+ * SHUTDOWN and bladerf_stream() unwinds cleanly, avoiding the sync-API
+ * teardown wedge.
  */
 
-#include <pthread.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "stream.h"
+#include "stream_async.h"
 #include "tests.h"
 #include "util.h"
 
@@ -26,95 +26,47 @@
 
 #define THROUGHPUT_PASS_EFFICIENCY 90.0
 
-/* Shared lifetime state so RX keeps draining as long as TX is sending. */
-struct tp_shared {
-    double deadline;                  /**< Monotonic stop time. */
-    volatile sig_atomic_t tx_running; /**< 1 while the TX loop is active. */
-};
-
-struct tp_worker {
-    struct bladerf *dev;
-    const struct test_config *cfg;
-    struct tp_shared *sh;
+struct tp_state {
+    volatile sig_atomic_t *stop;
+    uint64_t samples;       /* counted in the callback */
     bool tx;
-    int16_t *buf;       /**< IQ buffer (owned by caller). */
-    unsigned int num_samples; /**< Samples per sync call. */
-    uint64_t samples;   /**< out: total samples moved. */
-    double elapsed;     /**< out: measured run time (s). */
-    int status;         /**< out: 0 or libbladeRF error. */
+    /* TX only: own buffer pool. On TX callbacks `samples` is the just-sent
+     * buffer and is NULL on the initial calls, so TX must supply buffers from
+     * the pool rather than echo `samples` back. */
+    void **buffers;
+    size_t nbuf;
+    size_t idx;
 };
 
-static void *tp_thread(void *arg)
+static void *tp_callback(struct bladerf *dev, struct bladerf_stream *stream,
+                         struct bladerf_metadata *meta, void *samples,
+                         size_t num_samples, void *user_data)
 {
-    struct tp_worker *w = arg;
-    bladerf_channel_layout layout = stream_layout(w->tx, w->cfg->channels_2x);
-    double start;
-    int st;
+    struct tp_state *st = user_data;
 
-    st = stream_config(w->dev, layout, BLADERF_FORMAT_SC16_Q11, w->cfg->buffer_size,
-                       w->cfg->num_transfers);
-    if (st != 0) {
-        w->status = st;
-        if (w->tx) {
-            w->sh->tx_running = 0;
-        }
-        return NULL;
-    }
-    st = stream_enable(w->dev, w->tx, w->cfg->channels_2x, true);
-    if (st != 0) {
-        w->status = st;
-        if (w->tx) {
-            w->sh->tx_running = 0;
-        }
-        return NULL;
+    (void)dev;
+    (void)stream;
+    (void)meta;
+
+    if (*st->stop) {
+        return BLADERF_STREAM_SHUTDOWN;
     }
 
-    start = util_monotonic_now();
-    for (;;) {
-        double now = util_monotonic_now();
-        if (g_stop_flag) {
-            break;
-        }
-        /* TX stops at the deadline; RX keeps draining until TX has stopped. */
-        if (w->tx) {
-            if (now >= w->sh->deadline) {
-                break;
-            }
-        } else {
-            if (now >= w->sh->deadline && !w->sh->tx_running) {
-                break;
-            }
-        }
+    st->samples += num_samples;
 
-        if (w->tx) {
-            st = bladerf_sync_tx(w->dev, w->buf, w->num_samples, NULL, STREAM_TIMEOUT_MS);
-        } else {
-            st = bladerf_sync_rx(w->dev, w->buf, w->num_samples, NULL, STREAM_TIMEOUT_MS);
-        }
-        if (st != 0) {
-            fprintf(stderr, "[ERROR] bladerf_sync_%s: %s\n", w->tx ? "tx" : "rx",
-                    bladerf_strerror(st));
-            w->status = st;
-            break;
-        }
-        w->samples += w->num_samples;
+    if (!st->tx) {
+        return samples; /* RX: resubmit the just-filled buffer */
     }
 
-    w->elapsed = util_monotonic_now() - start;
-    if (w->tx) {
-        w->sh->tx_running = 0;
-    }
-
-    /* Disable from the same thread that drove the stream. */
-    stream_enable(w->dev, w->tx, w->cfg->channels_2x, false);
-    return NULL;
-}
-
-static void fill_tx_pattern(int16_t *buf, size_t count)
-{
-    size_t i;
-    for (i = 0; i < count; i++) {
-        buf[i] = (i & 1) ? (int16_t)TX_PATTERN_B : (int16_t)TX_PATTERN_A;
+    /* TX: take the next pool buffer, fill it, submit it. */
+    {
+        int16_t *buf = st->buffers[st->idx];
+        size_t i;
+        st->idx = (st->idx + 1) % st->nbuf;
+        for (i = 0; i < 2 * num_samples; i++) {
+            buf[i] = (i & 1) ? (int16_t)TX_PATTERN_B : (int16_t)TX_PATTERN_A;
+        }
+        return buf;
     }
 }
 
@@ -122,20 +74,28 @@ int test_throughput_run(struct bladerf *dev, const struct test_config *cfg,
                         struct test_result *out)
 {
     struct throughput_result *r = &out->u.throughput;
-    struct tp_worker tx = {0};
-    struct tp_worker rx = {0};
-    struct tp_shared shared = {0};
-    unsigned int nch = cfg->channels_2x ? 2u : 1u;
-    size_t elems = (size_t)cfg->buffer_size * 2u * nch; /* I/Q per channel */
-    pthread_t tx_tid;
-    pthread_t rx_tid;
+    volatile sig_atomic_t stop = 0;
+    struct tp_state tx_st = {0};
+    struct tp_state rx_st = {0};
+    struct async_stream tx = {0};
+    struct async_stream rx = {0};
+    unsigned int nbuf = async_num_buffers(cfg->num_transfers);
+    unsigned int bufsz = async_round_buffer_size(cfg->buffer_size);
     double cfg_msps = (double)cfg->sample_rate / 1e6;
-    bool rx_up = false;
+    double start;
+    double elapsed;
+    bool tx_enabled = false;
+    bool rx_enabled = false;
     int rc = 0;
     int status;
 
     out->ran = true;
     out->passed = false;
+
+    tx_st.stop = rx_st.stop = &stop;
+    tx_st.tx = true;
+    rx_st.tx = false;
+    tx_st.nbuf = nbuf;
 
     if ((status = stream_set_loopback_firmware(dev)) != 0 ||
         (status = stream_set_sample_rate(dev, false, cfg->channels_2x, cfg->sample_rate)) != 0 ||
@@ -144,54 +104,56 @@ int test_throughput_run(struct bladerf *dev, const struct test_config *cfg,
         goto cleanup_loopback;
     }
 
-    tx.buf = util_calloc_checked(elems, sizeof(int16_t));
-    rx.buf = util_calloc_checked(elems, sizeof(int16_t));
-    if (tx.buf == NULL || rx.buf == NULL) {
+    if (async_stream_init(&rx, dev, stream_layout(false, cfg->channels_2x),
+                          BLADERF_FORMAT_SC16_Q11, bufsz, nbuf,
+                          cfg->num_transfers, tp_callback, &rx_st) != 0 ||
+        async_stream_init(&tx, dev, stream_layout(true, cfg->channels_2x),
+                          BLADERF_FORMAT_SC16_Q11, bufsz, nbuf,
+                          cfg->num_transfers, tp_callback, &tx_st) != 0) {
         rc = -1;
-        goto cleanup_bufs;
+        goto cleanup_streams;
     }
-    fill_tx_pattern(tx.buf, elems);
+    tx_st.buffers = tx.buffers; /* pool allocated by bladerf_init_stream */
 
-    tx.dev = rx.dev = dev;
-    tx.cfg = rx.cfg = cfg;
-    tx.sh = rx.sh = &shared;
-    tx.tx = true;
-    rx.tx = false;
-    tx.num_samples = rx.num_samples = cfg->buffer_size;
-    shared.tx_running = 1;
-    shared.deadline = util_monotonic_now() + cfg->duration_s;
-
-    /* RX first: have the consumer draining before TX fills the loopback FIFO. */
-    if (pthread_create(&rx_tid, NULL, tp_thread, &rx) != 0) {
-        fprintf(stderr, "[ERROR] pthread_create(rx) failed\n");
+    if ((status = stream_enable(dev, false, cfg->channels_2x, true)) != 0) {
         rc = -1;
-        goto cleanup_bufs;
+        goto cleanup_streams;
     }
-    rx_up = true;
-    if (pthread_create(&tx_tid, NULL, tp_thread, &tx) != 0) {
-        fprintf(stderr, "[ERROR] pthread_create(tx) failed\n");
-        g_stop_flag = 1;
-        pthread_join(rx_tid, NULL);
+    rx_enabled = true;
+    if ((status = stream_enable(dev, true, cfg->channels_2x, true)) != 0) {
         rc = -1;
-        goto cleanup_bufs;
+        goto cleanup_modules;
+    }
+    tx_enabled = true;
+
+    start = util_monotonic_now();
+    if (async_stream_start(&rx) != 0 || async_stream_start(&tx) != 0) {
+        rc = -1;
+        stop = 1;
+        async_stream_join(&tx);
+        async_stream_join(&rx);
+        goto cleanup_modules;
     }
 
-    pthread_join(tx_tid, NULL);
-    pthread_join(rx_tid, NULL);
-    rx_up = false;
+    util_sleep_interruptible(cfg->duration_s);
+    stop = 1;
+
+    async_stream_join(&tx);
+    async_stream_join(&rx);
+    elapsed = util_monotonic_now() - start;
 
     r->duration_s = cfg->duration_s;
     r->configured_sample_rate_sps = cfg->sample_rate;
-    r->tx_samples = tx.samples;
-    r->rx_samples = rx.samples;
-    r->tx_rate_msps = tx.elapsed > 0 ? (double)tx.samples / tx.elapsed / 1e6 : 0.0;
-    r->rx_rate_msps = rx.elapsed > 0 ? (double)rx.samples / rx.elapsed / 1e6 : 0.0;
+    r->tx_samples = tx_st.samples;
+    r->rx_samples = rx_st.samples;
+    r->tx_rate_msps = elapsed > 0 ? (double)tx_st.samples / elapsed / 1e6 : 0.0;
+    r->rx_rate_msps = elapsed > 0 ? (double)rx_st.samples / elapsed / 1e6 : 0.0;
     r->tx_throughput_mbps = r->tx_rate_msps * BUT_BYTES_PER_SAMPLE;
     r->rx_throughput_mbps = r->rx_rate_msps * BUT_BYTES_PER_SAMPLE;
     r->tx_efficiency_pct = cfg_msps > 0 ? r->tx_rate_msps / cfg_msps * 100.0 : 0.0;
     r->rx_efficiency_pct = cfg_msps > 0 ? r->rx_rate_msps / cfg_msps * 100.0 : 0.0;
 
-    if (tx.status == 0 && rx.status == 0 &&
+    if (async_status_ok(tx.status) && async_status_ok(rx.status) &&
         r->tx_efficiency_pct >= THROUGHPUT_PASS_EFFICIENCY &&
         r->rx_efficiency_pct >= THROUGHPUT_PASS_EFFICIENCY) {
         out->passed = true;
@@ -201,13 +163,16 @@ int test_throughput_run(struct bladerf *dev, const struct test_config *cfg,
              "TX %.3f Msps (%.1f%%)  RX %.3f Msps (%.1f%%)", r->tx_rate_msps,
              r->tx_efficiency_pct, r->rx_rate_msps, r->rx_efficiency_pct);
 
-cleanup_bufs:
-    if (rx_up) {
-        g_stop_flag = 1;
-        pthread_join(rx_tid, NULL);
+cleanup_modules:
+    if (tx_enabled) {
+        stream_enable(dev, true, cfg->channels_2x, false);
     }
-    free(tx.buf);
-    free(rx.buf);
+    if (rx_enabled) {
+        stream_enable(dev, false, cfg->channels_2x, false);
+    }
+cleanup_streams:
+    async_stream_deinit(&tx);
+    async_stream_deinit(&rx);
 cleanup_loopback:
     stream_clear_loopback(dev);
 

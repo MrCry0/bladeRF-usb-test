@@ -17,9 +17,6 @@
 
 #include "tests.h"
 
-/** Default per-call stream timeout (ms). */
-#define STREAM_TIMEOUT_MS 5000u
-
 /** Return the channel layout for a direction given the SISO/MIMO config. */
 bladerf_channel_layout stream_layout(bool tx, bool channels_2x);
 
@@ -39,21 +36,6 @@ int stream_clear_loopback(struct bladerf *dev);
  */
 int stream_set_sample_rate(struct bladerf *dev, bool tx, bool channels_2x,
                            bladerf_sample_rate rate);
-
-/**
- * Configure a synchronous stream for one direction.
- *
- * num_buffers is derived as max(4, num_transfers * 2).
- *
- * @param[in]   dev            Device.
- * @param[in]   layout         Channel layout (see stream_layout()).
- * @param[in]   fmt            Sample format.
- * @param[in]   buffer_size    Samples per transfer buffer.
- * @param[in]   num_transfers  In-flight transfer count.
- */
-int stream_config(struct bladerf *dev, bladerf_channel_layout layout,
-                  bladerf_format fmt, unsigned int buffer_size,
-                  unsigned int num_transfers);
 
 /**
  * Enable or disable the channel(s) of one direction.

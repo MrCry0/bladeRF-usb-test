@@ -41,6 +41,26 @@ double util_monotonic_now(void)
     return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
 }
 
+void util_sleep_interruptible(double seconds)
+{
+    double deadline = util_monotonic_now() + seconds;
+
+    while (!g_stop_flag) {
+        double remain = deadline - util_monotonic_now();
+        struct timespec ts;
+
+        if (remain <= 0.0) {
+            break;
+        }
+        if (remain > 0.05) {
+            remain = 0.05; /* slice so g_stop_flag is seen within ~50 ms */
+        }
+        ts.tv_sec = (time_t)remain;
+        ts.tv_nsec = (long)((remain - (double)ts.tv_sec) * 1e9);
+        nanosleep(&ts, NULL);
+    }
+}
+
 void *util_calloc_checked(size_t nmemb, size_t size)
 {
     void *p;
