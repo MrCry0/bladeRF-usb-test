@@ -36,6 +36,17 @@ int util_install_signal_handlers(void);
 double util_monotonic_now(void);
 
 /**
+ * Sleep for up to @p seconds, returning early if ::g_stop_flag is set.
+ *
+ * Sleeps in short slices (via nanosleep) so a SIGINT/SIGTERM is observed
+ * promptly. Used by streaming tests to wait out the run duration on the main
+ * thread while async callbacks do the work.
+ *
+ * @param[in]   seconds   Maximum time to sleep.
+ */
+void util_sleep_interruptible(double seconds);
+
+/**
  * Allocate @p nmemb * @p size bytes of zeroed memory with overflow checking.
  *
  * On allocation failure or size overflow, prints a diagnostic to stderr and

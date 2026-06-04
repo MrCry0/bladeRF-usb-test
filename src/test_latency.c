@@ -2,79 +2,156 @@
  * @file test_latency.c
  * @brief latency test: USB round-trip latency through BLADERF_LB_FIRMWARE.
  *
- * Each probe is a burst of --latency-buffer-size samples. The first four int16
- * words encode a 64-bit probe id (low word first) plus a fixed 0xA5A5 marker in
- * the third word so the header is never confused with the zero filler; the rest
- * of the burst is zero. We timestamp the bladerf_sync_tx() of the probe with
- * CLOCK_MONOTONIC, then drain RX (scanning each buffer for the matching header)
- * until the probe reappears, and record the round-trip time.
+ * Uses the asynchronous stream API with a small buffer size
+ * (--latency-buffer-size) to minimise buffering delay. Every TX buffer begins
+ * with a probe header: two samples encoding a 32-bit sequence number followed
+ * by a fixed 0xA5A5/0xA5A5 marker; the rest of the buffer is zero filler. When
+ * the TX callback emits sequence N it records t_tx[N] from CLOCK_MONOTONIC. The
+ * RX callback scans each received buffer for the marker, recovers N, and records
+ * the round-trip time t_rx - t_tx[N]. The first --latency-warmup matches are
+ * discarded (pipeline fill); collection stops after --latency-probes matches.
  *
- * RF/FPGA timestamps are intentionally NOT used: firmware loopback never passes
- * through the FPGA timestamp engine, so only host-side CLOCK_MONOTONIC is
- * meaningful here. The measured RTT includes libbladeRF's host-side transfer
- * queue depth (num_transfers x buffer duration); see docs/tests.md.
+ * RF/FPGA timestamps are intentionally not used: firmware loopback never passes
+ * through the FPGA timestamp engine. The measured RTT includes libbladeRF's
+ * host-side transfer-queue depth (num_transfers x buffer duration); see
+ * docs/tests.md. The send-time table is written by the TX callback and read by
+ * the RX callback only after the probe has physically round-tripped the USB
+ * link, so the value is stable by the time it is read.
  */
 
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "stream.h"
+#include "stream_async.h"
 #include "tests.h"
 #include "util.h"
 
-#define LAT_MARKER 0x0000A5A500000000ULL /* marker in word[2] */
-#define LAT_PROBE_TIMEOUT_S 1.0           /* per-probe receive deadline */
+#define LAT_MARKER ((int16_t)0xA5A5)
+#define LAT_RING 4096u           /* outstanding-probe send-time ring (pow2) */
+#define LAT_WAIT_CAP_S 20.0      /* main-thread cap; watchdog backs this up */
 
-static void encode_probe(int16_t *words, uint64_t id)
+struct lat_tx {
+    volatile sig_atomic_t *stop;
+    void **buffers;
+    size_t nbuf;
+    size_t idx;
+    uint32_t seq;             /* next sequence number */
+    volatile double *t_tx;    /* LAT_RING send times, keyed by seq % LAT_RING */
+};
+
+struct lat_rx {
+    volatile sig_atomic_t *stop;
+    const volatile double *t_tx;
+    double *rtt_us;        /* collected RTTs (size = probes) */
+    uint64_t target;      /* warmup + probes */
+    uint64_t warmup;
+    uint64_t matched;     /* total markers matched (incl. warmup) */
+    uint64_t measured;    /* stored RTTs */
+};
+
+static void *lat_tx_cb(struct bladerf *dev, struct bladerf_stream *stream,
+                       struct bladerf_metadata *meta, void *samples,
+                       size_t num_samples, void *user_data)
 {
-    uint64_t seq = LAT_MARKER | id;
-    words[0] = (int16_t)(seq & 0xFFFF);
-    words[1] = (int16_t)((seq >> 16) & 0xFFFF);
-    words[2] = (int16_t)((seq >> 32) & 0xFFFF);
-    words[3] = (int16_t)((seq >> 48) & 0xFFFF);
+    struct lat_tx *st = user_data;
+    int16_t *buf;
+    uint32_t seq;
+
+    (void)dev;
+    (void)stream;
+    (void)meta;
+    (void)samples;
+
+    if (*st->stop) {
+        return BLADERF_STREAM_SHUTDOWN;
+    }
+
+    buf = st->buffers[st->idx];
+    st->idx = (st->idx + 1) % st->nbuf;
+
+    seq = st->seq++;
+    /* zero the buffer, then stamp the probe header at the front */
+    memset(buf, 0, num_samples * 2 * sizeof(int16_t));
+    buf[0] = (int16_t)(seq & 0xFFFF);
+    buf[1] = (int16_t)((seq >> 16) & 0xFFFF);
+    buf[2] = LAT_MARKER;
+    buf[3] = LAT_MARKER;
+
+    st->t_tx[seq % LAT_RING] = util_monotonic_now();
+    return buf;
 }
 
-/* Find the 4-word header anywhere in an int16 buffer. Returns true on match. */
-static bool find_header(const int16_t *buf, unsigned int count, const int16_t *hdr)
+static void *lat_rx_cb(struct bladerf *dev, struct bladerf_stream *stream,
+                       struct bladerf_metadata *meta, void *samples,
+                       size_t num_samples, void *user_data)
 {
+    struct lat_rx *st = user_data;
+    const int16_t *buf = samples;
+    double t_rx;
     unsigned int p;
-    if (count < 4) {
-        return false;
+
+    (void)dev;
+    (void)stream;
+    (void)meta;
+
+    if (*st->stop) {
+        return BLADERF_STREAM_SHUTDOWN;
     }
-    for (p = 0; p + 4 <= count; p++) {
-        if (buf[p] == hdr[0] && buf[p + 1] == hdr[1] && buf[p + 2] == hdr[2] &&
-            buf[p + 3] == hdr[3]) {
-            return true;
+
+    t_rx = util_monotonic_now();
+
+    /* Scan for the marker at sample p+1; the seq is then at sample p. */
+    for (p = 0; p + 2 <= num_samples; p++) {
+        if (buf[2 * (p + 1)] == LAT_MARKER && buf[2 * (p + 1) + 1] == LAT_MARKER) {
+            uint32_t seq = (uint32_t)(uint16_t)buf[2 * p] |
+                           ((uint32_t)(uint16_t)buf[2 * p + 1] << 16);
+            double t0 = st->t_tx[seq % LAT_RING];
+
+            if (t0 > 0.0 && t_rx >= t0) {
+                if (st->matched >= st->warmup && st->measured < st->target - st->warmup) {
+                    st->rtt_us[st->measured++] = (t_rx - t0) * 1e6;
+                }
+                st->matched++;
+                if (st->measured >= st->target - st->warmup) {
+                    *st->stop = 1;
+                    return BLADERF_STREAM_SHUTDOWN;
+                }
+            }
         }
     }
-    return false;
+
+    return samples;
 }
 
 int test_latency_run(struct bladerf *dev, const struct test_config *cfg,
                      struct test_result *out)
 {
     struct latency_result *r = &out->u.latency;
-    unsigned int nch = cfg->channels_2x ? 2u : 1u;
-    unsigned int bufsz = cfg->latency_buffer_size;
-    unsigned int rx_count = bufsz * nch; /* int16 pairs -> samples; flat scan */
-    size_t elems = (size_t)bufsz * 2u * nch;
-    int16_t *txbuf = NULL;
-    int16_t *rxbuf = NULL;
+    volatile sig_atomic_t stop = 0;
+    struct lat_tx tx_st = {0};
+    struct lat_rx rx_st = {0};
+    struct async_stream tx = {0};
+    struct async_stream rx = {0};
+    unsigned int bufsz = async_round_buffer_size(cfg->latency_buffer_size);
+    unsigned int nbuf = async_num_buffers(cfg->num_transfers);
+    volatile double *t_tx = NULL;
     double *rtt_us = NULL;
     double *sorted = NULL;
-    uint64_t measured = 0;
-    uint64_t misses = 0;
     double floor_s;
     double warn_s;
+    double wait_start;
+    bool tx_enabled = false;
+    bool rx_enabled = false;
     int rc = 0;
     int status;
-    uint64_t i;
 
     out->ran = true;
     out->passed = false;
 
-    /* Warn when the transfer queue depth dominates the measurement floor. */
+    /* Warn when the transfer-queue depth dominates the measurement floor. */
     floor_s = (double)cfg->num_transfers * (double)bufsz / (double)cfg->sample_rate;
     warn_s = 0.5 * cfg->latency_max_mean_us / 1e6;
     if (floor_s > warn_s) {
@@ -87,132 +164,118 @@ int test_latency_run(struct bladerf *dev, const struct test_config *cfg,
                 cfg->latency_max_mean_us / 1e3);
     }
 
+    t_tx = util_calloc_checked(LAT_RING, sizeof(double));
+    rtt_us = util_calloc_checked(cfg->latency_probes, sizeof(double));
+    sorted = util_calloc_checked(cfg->latency_probes, sizeof(double));
+    if (t_tx == NULL || rtt_us == NULL || sorted == NULL) {
+        rc = -1;
+        goto cleanup_bufs;
+    }
+
+    tx_st.stop = rx_st.stop = &stop;
+    tx_st.t_tx = t_tx;
+    tx_st.nbuf = nbuf;
+    rx_st.t_tx = t_tx;
+    rx_st.rtt_us = rtt_us;
+    rx_st.warmup = cfg->latency_warmup;
+    rx_st.target = (uint64_t)cfg->latency_probes + cfg->latency_warmup;
+
     if ((status = stream_set_loopback_firmware(dev)) != 0 ||
         (status = stream_set_sample_rate(dev, false, cfg->channels_2x, cfg->sample_rate)) != 0 ||
-        (status = stream_set_sample_rate(dev, true, cfg->channels_2x, cfg->sample_rate)) != 0 ||
-        (status = stream_config(dev, stream_layout(false, cfg->channels_2x),
-                                BLADERF_FORMAT_SC16_Q11, bufsz, cfg->num_transfers)) != 0 ||
-        (status = stream_config(dev, stream_layout(true, cfg->channels_2x),
-                                BLADERF_FORMAT_SC16_Q11, bufsz, cfg->num_transfers)) != 0) {
+        (status = stream_set_sample_rate(dev, true, cfg->channels_2x, cfg->sample_rate)) != 0) {
         rc = -1;
         goto cleanup_loopback;
     }
 
-    txbuf = util_calloc_checked(elems, sizeof(int16_t));
-    rxbuf = util_calloc_checked(elems, sizeof(int16_t));
-    rtt_us = util_calloc_checked((size_t)cfg->latency_probes, sizeof(double));
-    sorted = util_calloc_checked((size_t)cfg->latency_probes, sizeof(double));
-    if (txbuf == NULL || rxbuf == NULL || rtt_us == NULL || sorted == NULL) {
+    if (async_stream_init(&rx, dev, stream_layout(false, cfg->channels_2x),
+                          BLADERF_FORMAT_SC16_Q11, bufsz, nbuf,
+                          cfg->num_transfers, lat_rx_cb, &rx_st) != 0 ||
+        async_stream_init(&tx, dev, stream_layout(true, cfg->channels_2x),
+                          BLADERF_FORMAT_SC16_Q11, bufsz, nbuf,
+                          cfg->num_transfers, lat_tx_cb, &tx_st) != 0) {
         rc = -1;
-        goto cleanup_bufs;
+        goto cleanup_streams;
     }
+    tx_st.buffers = tx.buffers;
 
-    if ((status = stream_enable(dev, false, cfg->channels_2x, true)) != 0 ||
-        (status = stream_enable(dev, true, cfg->channels_2x, true)) != 0) {
+    if ((status = stream_enable(dev, false, cfg->channels_2x, true)) != 0) {
         rc = -1;
-        goto cleanup_bufs;
+        goto cleanup_streams;
+    }
+    rx_enabled = true;
+    if ((status = stream_enable(dev, true, cfg->channels_2x, true)) != 0) {
+        rc = -1;
+        goto cleanup_modules;
+    }
+    tx_enabled = true;
+
+    if (async_stream_start(&rx) != 0 || async_stream_start(&tx) != 0) {
+        rc = -1;
+        stop = 1;
+        async_stream_join(&tx);
+        async_stream_join(&rx);
+        goto cleanup_modules;
     }
 
-    for (i = 0; i < cfg->latency_probes; i++) {
-        int16_t hdr[4];
-        double t_tx;
-        bool found = false;
-
-        if (g_stop_flag) {
-            break;
-        }
-
-        encode_probe(hdr, i + 1);
-        memset(txbuf, 0, elems * sizeof(int16_t));
-        txbuf[0] = hdr[0];
-        txbuf[1] = hdr[1];
-        txbuf[2] = hdr[2];
-        txbuf[3] = hdr[3];
-
-        t_tx = util_monotonic_now();
-        status = bladerf_sync_tx(dev, txbuf, bufsz, NULL, STREAM_TIMEOUT_MS);
-        if (status != 0) {
-            fprintf(stderr, "[ERROR] bladerf_sync_tx: %s\n", bladerf_strerror(status));
-            rc = -1;
-            break;
-        }
-
-        /* Drain RX until the probe reappears or the deadline passes. */
-        while (!g_stop_flag) {
-            double t_rx;
-            status = bladerf_sync_rx(dev, rxbuf, bufsz, NULL, STREAM_TIMEOUT_MS);
-            t_rx = util_monotonic_now();
-            if (status != 0) {
-                fprintf(stderr, "[ERROR] bladerf_sync_rx: %s\n", bladerf_strerror(status));
-                rc = -1;
-                break;
-            }
-            if (find_header(rxbuf, rx_count * 2u, hdr)) {
-                if (i >= cfg->latency_warmup) {
-                    rtt_us[measured++] = (t_rx - t_tx) * 1e6;
-                }
-                found = true;
-                break;
-            }
-            if ((t_rx - t_tx) > LAT_PROBE_TIMEOUT_S) {
-                break;
-            }
-        }
-
-        if (rc != 0) {
-            break;
-        }
-        if (!found) {
-            misses++;
-        }
+    /* Wait until enough probes collected (RX sets stop), capped as a backstop. */
+    wait_start = util_monotonic_now();
+    while (!stop && !g_stop_flag && (util_monotonic_now() - wait_start) < LAT_WAIT_CAP_S) {
+        util_sleep_interruptible(0.02);
     }
+    stop = 1;
+
+    async_stream_join(&tx);
+    async_stream_join(&rx);
 
     r->probe_count = cfg->latency_probes;
     r->warmup_probes = cfg->latency_warmup;
-    r->measured_probes = measured;
+    r->measured_probes = rx_st.measured;
     r->buffer_size_samples = bufsz;
     r->max_mean_threshold_us = cfg->latency_max_mean_us;
 
-    if (measured > 0) {
+    if (rx_st.measured > 0 && async_status_ok(tx.status) && async_status_ok(rx.status)) {
         double mean;
         double stddev;
         double lo;
         double hi;
 
-        util_stats(rtt_us, measured, &mean, &stddev, &lo, &hi);
-        memcpy(sorted, rtt_us, measured * sizeof(double));
-        util_sort_doubles(sorted, measured);
+        util_stats(rtt_us, rx_st.measured, &mean, &stddev, &lo, &hi);
+        memcpy(sorted, rtt_us, rx_st.measured * sizeof(double));
+        util_sort_doubles(sorted, rx_st.measured);
 
         r->mean_rtt_us = mean;
         r->stddev_rtt_us = stddev;
         r->min_rtt_us = lo;
         r->max_rtt_us = hi;
-        r->p50_rtt_us = util_percentile_sorted(sorted, measured, 50.0);
-        r->p95_rtt_us = util_percentile_sorted(sorted, measured, 95.0);
-        r->p99_rtt_us = util_percentile_sorted(sorted, measured, 99.0);
+        r->p50_rtt_us = util_percentile_sorted(sorted, rx_st.measured, 50.0);
+        r->p95_rtt_us = util_percentile_sorted(sorted, rx_st.measured, 95.0);
+        r->p99_rtt_us = util_percentile_sorted(sorted, rx_st.measured, 99.0);
 
-        if (rc == 0) {
-            out->passed = (mean < cfg->latency_max_mean_us);
-        }
+        out->passed = (mean < cfg->latency_max_mean_us);
 
         snprintf(out->summary, sizeof(out->summary),
-                 "mean RTT %.0f us  p99 %.0f us (%llu probes%s)", r->mean_rtt_us,
-                 r->p99_rtt_us, (unsigned long long)measured,
-                 misses > 0 ? ", some misses" : "");
+                 "mean RTT %.0f us  p99 %.0f us (%llu probes)", r->mean_rtt_us,
+                 r->p99_rtt_us, (unsigned long long)rx_st.measured);
     } else {
-        snprintf(out->summary, sizeof(out->summary),
-                 "no probes measured (%llu misses)", (unsigned long long)misses);
+        snprintf(out->summary, sizeof(out->summary), "no probes measured");
     }
 
-    stream_enable(dev, true, cfg->channels_2x, false);
-    stream_enable(dev, false, cfg->channels_2x, false);
-cleanup_bufs:
-    free(txbuf);
-    free(rxbuf);
-    free(rtt_us);
-    free(sorted);
+cleanup_modules:
+    if (tx_enabled) {
+        stream_enable(dev, true, cfg->channels_2x, false);
+    }
+    if (rx_enabled) {
+        stream_enable(dev, false, cfg->channels_2x, false);
+    }
+cleanup_streams:
+    async_stream_deinit(&tx);
+    async_stream_deinit(&rx);
 cleanup_loopback:
     stream_clear_loopback(dev);
+cleanup_bufs:
+    free((void *)t_tx);
+    free(rtt_us);
+    free(sorted);
 
     if (rc != 0 && out->summary[0] == '\0') {
         snprintf(out->summary, sizeof(out->summary), "setup error");

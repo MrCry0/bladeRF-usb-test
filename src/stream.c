@@ -55,27 +55,6 @@ int stream_set_sample_rate(struct bladerf *dev, bool tx, bool channels_2x,
     return 0;
 }
 
-int stream_config(struct bladerf *dev, bladerf_channel_layout layout,
-                  bladerf_format fmt, unsigned int buffer_size,
-                  unsigned int num_transfers)
-{
-    /* Give the worker generous headroom over the in-flight transfer count so a
-     * brief consumer stall does not immediately overrun. */
-    unsigned int num_buffers = num_transfers * 4;
-    int status;
-
-    if (num_buffers < 16) {
-        num_buffers = 16;
-    }
-
-    status = bladerf_sync_config(dev, layout, fmt, num_buffers, buffer_size,
-                                 num_transfers, STREAM_TIMEOUT_MS);
-    if (status != 0) {
-        fprintf(stderr, "[ERROR] bladerf_sync_config: %s\n", bladerf_strerror(status));
-    }
-    return status;
-}
-
 int stream_enable(struct bladerf *dev, bool tx, bool channels_2x, bool enable)
 {
     bladerf_channel ch0 = tx ? BLADERF_CHANNEL_TX(0) : BLADERF_CHANNEL_RX(0);

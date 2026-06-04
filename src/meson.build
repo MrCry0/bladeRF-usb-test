@@ -4,6 +4,7 @@ but_sources = files(
   'report.c',
   'util.c',
   'stream.c',
+  'stream_async.c',
   'tests.c',
   'test_usb_speed.c',
   'test_throughput.c',
