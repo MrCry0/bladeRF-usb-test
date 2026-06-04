@@ -68,13 +68,18 @@ enum {
 };
 
 /* Emission context shared with the watchdog flush callback so a wedged test
- * does not lose the results of tests that already completed. */
+ * does not lose the results of tests that already completed. The human report
+ * is streamed (header + per-test lines printed during the run); this context
+ * carries what the watchdog needs to close it out and emit JSON on timeout. */
 struct emit_ctx {
     struct report *rep;
     bool want_json;
     bool want_report;
     bool want_color;
-    volatile sig_atomic_t in_progress; /* 1 while a test is mid-run */
+    FILE *human_out; /* stderr when JSON also owns stdout, else stdout */
+    FILE *json_out;  /* always stdout */
+    struct test_result *in_progress_res; /* the running test's slot, or NULL */
+    volatile sig_atomic_t in_progress;   /* 1 while a test is mid-run */
 };
 
 /* Recompute summary counters from the first @c result_count results. */
@@ -97,32 +102,34 @@ static void finalize_summary(struct report *rep)
     rep->overall_passed = (failed == 0 && rep->result_count > 0);
 }
 
-static void emit_report(const struct emit_ctx *e)
+/* Final emission after the run: the human header and per-test lines were
+ * already streamed, so only the closing summary and the single JSON object
+ * remain. */
+static void emit_report_final(const struct emit_ctx *e)
 {
-    /* JSON owns stdout; when both are requested the human report goes to
-     * stderr so the two stay separable. */
-    FILE *json_out = stdout;
-    FILE *human_out = (e->want_json && e->want_report) ? stderr : stdout;
-
-    if (e->want_json) {
-        report_write_json(json_out, e->rep);
-    }
     if (e->want_report) {
-        report_write_human(human_out, e->rep, e->want_color);
+        report_write_summary(e->human_out, e->rep);
+    }
+    if (e->want_json) {
+        report_write_json(e->json_out, e->rep);
     }
 }
 
-/* Watchdog on-fire callback: include the wedged in-progress test (its slot is
+/* Watchdog on-fire callback: close out the wedged in-progress test (its slot is
  * pre-filled with a TIMEOUT summary), recompute the summary, and emit. */
 static void emit_report_on_timeout(void *arg)
 {
     struct emit_ctx *e = arg;
 
     if (e->in_progress) {
-        e->rep->result_count++; /* count the pre-filled TIMEOUT slot */
+        /* Finish the dangling "name ..." line and count the timed-out test. */
+        if (e->want_report && e->in_progress_res != NULL) {
+            report_finish_test(e->human_out, e->in_progress_res, e->want_color);
+        }
+        e->rep->result_count++;
     }
     finalize_summary(e->rep);
-    emit_report(e);
+    emit_report_final(e);
 
     /* The watchdog calls _exit(), which does NOT flush stdio buffers; flush
      * the report out by hand or it would be lost. */
@@ -185,6 +192,8 @@ static void print_usage(FILE *out, const char *prog)
             DEF_LATENCY_MAX_MEAN_US);
 
     fprintf(out, "Other:\n"
+                 "  -v, --verbose             Show libbladeRF's internal log output\n"
+                 "                            (silenced by default)\n"
                  "  --help                    Show this help and exit\n"
                  "  --verbose-help            Explain each test in detail and exit\n"
                  "  --version                 Show version and exit\n\n");
@@ -296,6 +305,7 @@ int main(int argc, char **argv)
     bool want_json = false;
     bool want_report = false;
     bool want_color = false;
+    bool verbose = false;
     bool tests_specified = false;
     const char *tests_arg = "all";
     int saw_serial = 0;
@@ -328,6 +338,7 @@ int main(int argc, char **argv)
         {"latency-probes", required_argument, NULL, OPT_LATENCY_PROBES},
         {"latency-warmup", required_argument, NULL, OPT_LATENCY_WARMUP},
         {"latency-max-mean-us", required_argument, NULL, OPT_LATENCY_MAX_MEAN_US},
+        {"verbose", no_argument, NULL, 'v'},
         {"help", no_argument, NULL, OPT_HELP},
         {"verbose-help", no_argument, NULL, OPT_VERBOSE_HELP},
         {"version", no_argument, NULL, OPT_VERSION},
@@ -354,7 +365,7 @@ int main(int argc, char **argv)
     memset(selected, 0, sizeof(selected));
 
     for (;;) {
-        int c = getopt_long(argc, argv, "", long_opts, NULL);
+        int c = getopt_long(argc, argv, "v", long_opts, NULL);
         if (c == -1) {
             break;
         }
@@ -367,6 +378,9 @@ int main(int argc, char **argv)
                 break;
             case OPT_COLOR:
                 want_color = true;
+                break;
+            case 'v':
+                verbose = true;
                 break;
             case OPT_SERIAL:
                 sel.mode = DEVICE_SELECT_SERIAL;
@@ -505,6 +519,11 @@ int main(int argc, char **argv)
         return EXIT_FATAL;
     }
 
+    /* Silence libbladeRF's internal log output unless -v was given. The tool
+     * still prints its own [ERROR]/[WARN] diagnostics for the calls it makes. */
+    bladerf_log_set_verbosity(verbose ? BLADERF_LOG_LEVEL_VERBOSE
+                                      : BLADERF_LOG_LEVEL_SILENT);
+
     /* Open + validate the device. */
     status = device_open_selected(&sel, &dev);
     if (status != 0) {
@@ -523,16 +542,26 @@ int main(int argc, char **argv)
     rep.result_count = 0;
     device_query_info(dev, &rep.device);
 
-    /* The watchdog flushes this same report if a test wedges, so completed
-     * tests are preserved even on a forced exit. */
+    /* Resolve output streams: JSON owns stdout; when both are requested the
+     * (progressive) human report goes to stderr so the two stay separable. */
     emit.rep = &rep;
     emit.want_json = want_json;
     emit.want_report = want_report;
     emit.want_color = want_color;
+    emit.json_out = stdout;
+    emit.human_out = (want_json && want_report) ? stderr : stdout;
+    emit.in_progress_res = NULL;
     emit.in_progress = 0;
+    /* The watchdog closes out the streamed report if a test wedges, so completed
+     * tests are preserved even on a forced exit. */
     util_watchdog_set_on_fire(emit_report_on_timeout, &emit);
 
-    /* Run selected tests in enum order. */
+    /* Header is shown as soon as the run starts, before the first test. */
+    if (want_report) {
+        report_write_header(emit.human_out, &rep);
+    }
+
+    /* Run selected tests in enum order, streaming each result as it lands. */
     for (i = 0; i < TEST_COUNT; i++) {
         const struct test_descriptor *d = &tests_table()[i];
         struct test_result *res;
@@ -551,6 +580,11 @@ int main(int argc, char **argv)
         res->passed = false;
         snprintf(res->summary, sizeof(res->summary), "TIMEOUT — wedged in teardown");
 
+        /* Show the test's prefix the moment it starts. */
+        if (want_report) {
+            report_begin_test(emit.human_out, res);
+        }
+
         /* Budget = generous bound on legitimate runtime; if exceeded a
          * libbladeRF worker has wedged and the watchdog force-exits. */
         {
@@ -558,6 +592,7 @@ int main(int argc, char **argv)
             if (d->id == TEST_LATENCY) {
                 budget += (double)cfg.latency_probes; /* up to ~1s per miss */
             }
+            emit.in_progress_res = res;
             emit.in_progress = 1;
             util_watchdog_arm(budget, d->name);
         }
@@ -566,12 +601,18 @@ int main(int argc, char **argv)
 
         util_watchdog_disarm();
         emit.in_progress = 0;
+        emit.in_progress_res = NULL;
         if (status < 0) {
-            fprintf(stderr, "[ERROR] test '%s' aborted with a fatal error\n", d->name);
             res->ran = false;
             res->passed = false;
-            snprintf(res->summary, sizeof(res->summary), "fatal error during test");
+            snprintf(res->summary, sizeof(res->summary),
+                     "fatal error during test (run with -v for libbladeRF logs)");
             rc = EXIT_FATAL;
+        }
+
+        /* Show the result immediately, completing the line begun above. */
+        if (want_report) {
+            report_finish_test(emit.human_out, res, want_color);
         }
 
         rep.result_count++;
@@ -589,7 +630,7 @@ int main(int argc, char **argv)
     util_watchdog_shutdown();
 
     finalize_summary(&rep);
-    emit_report(&emit);
+    emit_report_final(&emit);
 
     bladerf_close(dev);
 

@@ -5,6 +5,17 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-06-04
+
+### Added
+- `-v` / `--verbose`: show libbladeRF's internal log output, which is silenced
+  by default.
+
+### Changed
+- The human report is now progressive: the device header prints at startup, each
+  test's name prints when it begins, and its result prints the moment it
+  completes — rather than buffering the whole report until the end.
+
 ## [0.1.0] - 2026-06-03
 
 ### Added
