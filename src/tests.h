@@ -36,7 +36,7 @@ struct test_config {
     double duration_s;               /**< Per-test run time (seconds). */
     unsigned int num_transfers;      /**< libbladeRF async transfer count. */
     unsigned int buffer_size;        /**< Samples per transfer buffer. */
-    bool channels_2x;               /**< MIMO (x2) instead of SISO (x1). */
+    bool channels_2x;                /**< MIMO (x2) instead of SISO (x1). */
 
     /* integrity */
     unsigned int integrity_max_errors; /**< Stop/threshold; 0 = stop on first. */
@@ -55,13 +55,13 @@ struct test_config {
 /* --- Per-test result payloads --------------------------------------------- */
 
 struct usb_speed_result {
-    const char *usb_speed;            /**< "SuperSpeed" / "HighSpeed" / "Unknown". */
-    int usb_speed_raw;                /**< Raw bladerf_dev_speed enum value. */
-    double theoretical_max_mbps;      /**< Raw wire bandwidth ceiling (MB/s). */
-    double practical_ceiling_mbps;    /**< 60% usable ceiling (MB/s). */
-    double test_rate_msps;            /**< Reference rate gated against (Msps). */
+    const char *usb_speed;             /**< "SuperSpeed" / "HighSpeed" / "Unknown". */
+    int usb_speed_raw;                 /**< Raw bladerf_dev_speed enum value. */
+    double theoretical_max_mbps;       /**< Raw wire bandwidth ceiling (MB/s). */
+    double practical_ceiling_mbps;     /**< 60% usable ceiling (MB/s). */
+    double test_rate_msps;             /**< Reference rate gated against (Msps). */
     double required_mbps_at_test_rate; /**< MB/s needed at the reference rate. */
-    bool sufficient;                  /**< Practical ceiling >= required. */
+    bool sufficient;                   /**< Practical ceiling >= required. */
 };
 
 struct throughput_result {
@@ -92,7 +92,7 @@ struct overruns_result {
     uint64_t tx_underrun_count;
     double rx_overrun_rate_per_sec;
     double tx_underrun_rate_per_sec;
-    double first_rx_overrun_s; /**< -1.0 if none. */
+    double first_rx_overrun_s;  /**< -1.0 if none. */
     double first_tx_underrun_s; /**< -1.0 if none. */
 };
 
@@ -133,7 +133,7 @@ struct latency_result {
  */
 struct test_result {
     test_id id;
-    const char *name;  /**< ID string used with --tests. */
+    const char *name; /**< ID string used with --tests. */
     bool ran;
     bool passed;
     char summary[160];
@@ -163,9 +163,9 @@ typedef int (*test_run_fn)(struct bladerf *dev, const struct test_config *cfg,
 /** Static metadata describing one test. */
 struct test_descriptor {
     test_id id;
-    const char *name;       /**< ID string for --tests and JSON "test" field. */
+    const char *name;        /**< ID string for --tests and JSON "test" field. */
     const char *description; /**< Short human description (for --help). */
-    const char *details;    /**< Multi-line explanation (for --verbose-help). */
+    const char *details;     /**< Multi-line explanation (for --verbose-help). */
     test_run_fn run;
 };
 
@@ -176,15 +176,10 @@ const struct test_descriptor *tests_table(void);
 const struct test_descriptor *tests_find_by_name(const char *name);
 
 /* --- Individual test entry points (implemented per translation unit) ------ */
-int test_usb_speed_run(struct bladerf *dev, const struct test_config *cfg,
-                       struct test_result *out);
+int test_usb_speed_run(struct bladerf *dev, const struct test_config *cfg, struct test_result *out);
 int test_throughput_run(struct bladerf *dev, const struct test_config *cfg,
                         struct test_result *out);
-int test_integrity_run(struct bladerf *dev, const struct test_config *cfg,
-                       struct test_result *out);
-int test_overruns_run(struct bladerf *dev, const struct test_config *cfg,
-                      struct test_result *out);
-int test_jitter_run(struct bladerf *dev, const struct test_config *cfg,
-                    struct test_result *out);
-int test_latency_run(struct bladerf *dev, const struct test_config *cfg,
-                     struct test_result *out);
+int test_integrity_run(struct bladerf *dev, const struct test_config *cfg, struct test_result *out);
+int test_overruns_run(struct bladerf *dev, const struct test_config *cfg, struct test_result *out);
+int test_jitter_run(struct bladerf *dev, const struct test_config *cfg, struct test_result *out);
+int test_latency_run(struct bladerf *dev, const struct test_config *cfg, struct test_result *out);

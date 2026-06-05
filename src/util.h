@@ -72,8 +72,8 @@ void *util_calloc_checked(size_t nmemb, size_t size);
  * @param[out]  max     Maximum value.
  * @return 0 on success, -1 on allocation failure (outputs left untouched).
  */
-int util_stats(const double *values, size_t n, double *mean, double *stddev,
-               double *min, double *max);
+int util_stats(const double *values, size_t n, double *mean, double *stddev, double *min,
+               double *max);
 
 /**
  * Compute the @p pct percentile (0..100) of @p values using nearest-rank.

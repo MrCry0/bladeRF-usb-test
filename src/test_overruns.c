@@ -35,9 +35,8 @@ struct ov_state {
 };
 
 static void *ov_callback(struct bladerf *dev, struct bladerf_stream *stream,
-                         struct bladerf_metadata *meta, void *samples,
-                         size_t num_samples, void *user_data)
-{
+                         struct bladerf_metadata *meta, void *samples, size_t num_samples,
+                         void *user_data) {
     struct ov_state *st = user_data;
     uint32_t flag = st->tx ? BLADERF_META_STATUS_UNDERRUN : BLADERF_META_STATUS_OVERRUN;
 
@@ -67,9 +66,7 @@ static void *ov_callback(struct bladerf *dev, struct bladerf_stream *stream,
     }
 }
 
-int test_overruns_run(struct bladerf *dev, const struct test_config *cfg,
-                      struct test_result *out)
-{
+int test_overruns_run(struct bladerf *dev, const struct test_config *cfg, struct test_result *out) {
     struct overruns_result *r = &out->u.overruns;
     volatile sig_atomic_t stop = 0;
     struct ov_state tx_st = {0};
@@ -100,12 +97,10 @@ int test_overruns_run(struct bladerf *dev, const struct test_config *cfg,
         goto cleanup_loopback;
     }
 
-    if (async_stream_init(&rx, dev, stream_layout(false, cfg->channels_2x),
-                          BLADERF_FORMAT_SC16_Q11, bufsz, nbuf,
-                          cfg->num_transfers, ov_callback, &rx_st) != 0 ||
-        async_stream_init(&tx, dev, stream_layout(true, cfg->channels_2x),
-                          BLADERF_FORMAT_SC16_Q11, bufsz, nbuf,
-                          cfg->num_transfers, ov_callback, &tx_st) != 0) {
+    if (async_stream_init(&rx, dev, stream_layout(false, cfg->channels_2x), BLADERF_FORMAT_SC16_Q11,
+                          bufsz, nbuf, cfg->num_transfers, ov_callback, &rx_st) != 0 ||
+        async_stream_init(&tx, dev, stream_layout(true, cfg->channels_2x), BLADERF_FORMAT_SC16_Q11,
+                          bufsz, nbuf, cfg->num_transfers, ov_callback, &tx_st) != 0) {
         rc = -1;
         goto cleanup_streams;
     }
@@ -141,22 +136,19 @@ int test_overruns_run(struct bladerf *dev, const struct test_config *cfg,
     r->duration_s = cfg->duration_s;
     r->rx_overrun_count = rx_st.events;
     r->tx_underrun_count = tx_st.events;
-    r->rx_overrun_rate_per_sec =
-        cfg->duration_s > 0 ? (double)rx_st.events / cfg->duration_s : 0.0;
+    r->rx_overrun_rate_per_sec = cfg->duration_s > 0 ? (double)rx_st.events / cfg->duration_s : 0.0;
     r->tx_underrun_rate_per_sec =
         cfg->duration_s > 0 ? (double)tx_st.events / cfg->duration_s : 0.0;
     r->first_rx_overrun_s = rx_st.first_event_s;
     r->first_tx_underrun_s = tx_st.first_event_s;
 
-    if (async_status_ok(tx.status) && async_status_ok(rx.status) &&
-        rx_st.events == 0 && tx_st.events == 0) {
+    if (async_status_ok(tx.status) && async_status_ok(rx.status) && rx_st.events == 0 &&
+        tx_st.events == 0) {
         out->passed = true;
     }
 
-    snprintf(out->summary, sizeof(out->summary),
-             "%llu RX overruns / %llu TX underruns in %.1f s",
-             (unsigned long long)rx_st.events, (unsigned long long)tx_st.events,
-             cfg->duration_s);
+    snprintf(out->summary, sizeof(out->summary), "%llu RX overruns / %llu TX underruns in %.1f s",
+             (unsigned long long)rx_st.events, (unsigned long long)tx_st.events, cfg->duration_s);
 
 cleanup_modules:
     if (tx_enabled) {

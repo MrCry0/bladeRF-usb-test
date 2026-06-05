@@ -11,14 +11,12 @@
 
 volatile sig_atomic_t g_stop_flag = 0;
 
-static void handle_stop_signal(int signum)
-{
+static void handle_stop_signal(int signum) {
     (void)signum;
     g_stop_flag = 1;
 }
 
-int util_install_signal_handlers(void)
-{
+int util_install_signal_handlers(void) {
     struct sigaction sa;
     memset(&sa, 0, sizeof(sa));
     sa.sa_handler = handle_stop_signal;
@@ -34,15 +32,13 @@ int util_install_signal_handlers(void)
     return 0;
 }
 
-double util_monotonic_now(void)
-{
+double util_monotonic_now(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
 }
 
-void util_sleep_interruptible(double seconds)
-{
+void util_sleep_interruptible(double seconds) {
     double deadline = util_monotonic_now() + seconds;
 
     while (!g_stop_flag) {
@@ -61,8 +57,7 @@ void util_sleep_interruptible(double seconds)
     }
 }
 
-void *util_calloc_checked(size_t nmemb, size_t size)
-{
+void *util_calloc_checked(size_t nmemb, size_t size) {
     void *p;
 
     if (nmemb != 0 && size > SIZE_MAX / nmemb) {
@@ -78,8 +73,7 @@ void *util_calloc_checked(size_t nmemb, size_t size)
     return p;
 }
 
-static int cmp_double(const void *a, const void *b)
-{
+static int cmp_double(const void *a, const void *b) {
     double da = *(const double *)a;
     double db = *(const double *)b;
     if (da < db) {
@@ -91,15 +85,13 @@ static int cmp_double(const void *a, const void *b)
     return 0;
 }
 
-void util_sort_doubles(double *values, size_t n)
-{
+void util_sort_doubles(double *values, size_t n) {
     if (values != NULL && n > 1) {
         qsort(values, n, sizeof(values[0]), cmp_double);
     }
 }
 
-double util_percentile_sorted(const double *sorted, size_t n, double pct)
-{
+double util_percentile_sorted(const double *sorted, size_t n, double pct) {
     size_t rank;
 
     if (sorted == NULL || n == 0) {
@@ -135,8 +127,7 @@ static bool wd_quit = false;
 static void (*wd_on_fire)(void *) = NULL;
 static void *wd_on_fire_arg = NULL;
 
-static void *wd_main(void *arg)
-{
+static void *wd_main(void *arg) {
     (void)arg;
     pthread_mutex_lock(&wd_lock);
     for (;;) {
@@ -188,16 +179,14 @@ static void *wd_main(void *arg)
     return NULL;
 }
 
-void util_watchdog_set_on_fire(void (*fn)(void *arg), void *arg)
-{
+void util_watchdog_set_on_fire(void (*fn)(void *arg), void *arg) {
     pthread_mutex_lock(&wd_lock);
     wd_on_fire = fn;
     wd_on_fire_arg = arg;
     pthread_mutex_unlock(&wd_lock);
 }
 
-void util_watchdog_arm(double seconds, const char *label)
-{
+void util_watchdog_arm(double seconds, const char *label) {
     pthread_mutex_lock(&wd_lock);
     wd_deadline = util_monotonic_now() + seconds;
     snprintf(wd_label, sizeof(wd_label), "%s", label != NULL ? label : "test");
@@ -212,16 +201,14 @@ void util_watchdog_arm(double seconds, const char *label)
     pthread_mutex_unlock(&wd_lock);
 }
 
-void util_watchdog_disarm(void)
-{
+void util_watchdog_disarm(void) {
     pthread_mutex_lock(&wd_lock);
     wd_deadline = 0.0;
     pthread_cond_signal(&wd_cond);
     pthread_mutex_unlock(&wd_lock);
 }
 
-void util_watchdog_shutdown(void)
-{
+void util_watchdog_shutdown(void) {
     pthread_mutex_lock(&wd_lock);
     if (!wd_started) {
         pthread_mutex_unlock(&wd_lock);
@@ -240,9 +227,8 @@ void util_watchdog_shutdown(void)
     pthread_mutex_unlock(&wd_lock);
 }
 
-int util_stats(const double *values, size_t n, double *mean, double *stddev,
-               double *min, double *max)
-{
+int util_stats(const double *values, size_t n, double *mean, double *stddev, double *min,
+               double *max) {
     double sum = 0.0;
     double mu;
     double var = 0.0;

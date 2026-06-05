@@ -76,15 +76,14 @@ struct emit_ctx {
     bool want_json;
     bool want_report;
     bool want_color;
-    FILE *human_out; /* stderr when JSON also owns stdout, else stdout */
-    FILE *json_out;  /* always stdout */
+    FILE *human_out;                     /* stderr when JSON also owns stdout, else stdout */
+    FILE *json_out;                      /* always stdout */
     struct test_result *in_progress_res; /* the running test's slot, or NULL */
     volatile sig_atomic_t in_progress;   /* 1 while a test is mid-run */
 };
 
 /* Recompute summary counters from the first @c result_count results. */
-static void finalize_summary(struct report *rep)
-{
+static void finalize_summary(struct report *rep) {
     size_t i;
     unsigned int passed = 0;
     unsigned int failed = 0;
@@ -105,8 +104,7 @@ static void finalize_summary(struct report *rep)
 /* Final emission after the run: the human header and per-test lines were
  * already streamed, so only the closing summary and the single JSON object
  * remain. */
-static void emit_report_final(const struct emit_ctx *e)
-{
+static void emit_report_final(const struct emit_ctx *e) {
     if (e->want_report) {
         report_write_summary(e->human_out, e->rep);
     }
@@ -117,8 +115,7 @@ static void emit_report_final(const struct emit_ctx *e)
 
 /* Watchdog on-fire callback: close out the wedged in-progress test (its slot is
  * pre-filled with a TIMEOUT summary), recompute the summary, and emit. */
-static void emit_report_on_timeout(void *arg)
-{
+static void emit_report_on_timeout(void *arg) {
     struct emit_ctx *e = arg;
 
     if (e->in_progress) {
@@ -137,8 +134,7 @@ static void emit_report_on_timeout(void *arg)
     fflush(stderr);
 }
 
-static void print_usage(FILE *out, const char *prog)
-{
+static void print_usage(FILE *out, const char *prog) {
     const struct test_descriptor *tbl = tests_table();
     size_t i;
 
@@ -149,17 +145,15 @@ static void print_usage(FILE *out, const char *prog)
             "Usage: %s [options]\n\n",
             BUT_VERSION, prog);
 
-    fprintf(out,
-            "Output:\n"
-            "  --json                    Emit machine-readable JSON to stdout\n"
-            "  --report                  Emit human-readable report (default if\n"
-            "                            neither --json nor --report is given)\n"
-            "  --color                   Use ANSI color in the human report\n\n");
+    fprintf(out, "Output:\n"
+                 "  --json                    Emit machine-readable JSON to stdout\n"
+                 "  --report                  Emit human-readable report (default if\n"
+                 "                            neither --json nor --report is given)\n"
+                 "  --color                   Use ANSI color in the human report\n\n");
 
-    fprintf(out,
-            "Device selection (mutually exclusive; default: first device):\n"
-            "  --serial <hex>            Open device by serial number\n"
-            "  --instance <n>            Open device by instance index\n\n");
+    fprintf(out, "Device selection (mutually exclusive; default: first device):\n"
+                 "  --serial <hex>            Open device by serial number\n"
+                 "  --instance <n>            Open device by instance index\n\n");
 
     fprintf(out,
             "Common test knobs:\n"
@@ -206,8 +200,7 @@ static void print_usage(FILE *out, const char *prog)
 }
 
 /* Detailed per-test explanations for --verbose-help. */
-static void print_verbose_help(FILE *out, const char *prog)
-{
+static void print_verbose_help(FILE *out, const char *prog) {
     const struct test_descriptor *tbl = tests_table();
     size_t i;
 
@@ -227,15 +220,13 @@ static void print_verbose_help(FILE *out, const char *prog)
         }
     }
 
-    fprintf(out,
-            "\nExit codes: 0 = all selected tests passed, 1 = at least one failed,\n"
-            "2 = fatal/init error (bad args, no device, FPGA not loaded, loopback\n"
-            "unsupported, or watchdog timeout).\n");
+    fprintf(out, "\nExit codes: 0 = all selected tests passed, 1 = at least one failed,\n"
+                 "2 = fatal/init error (bad args, no device, FPGA not loaded, loopback\n"
+                 "unsupported, or watchdog timeout).\n");
 }
 
 /* Parse helpers: return 0 on success, -1 on parse error. */
-static int parse_double(const char *s, double *out)
-{
+static int parse_double(const char *s, double *out) {
     char *end;
     double v;
     errno = 0;
@@ -247,8 +238,7 @@ static int parse_double(const char *s, double *out)
     return 0;
 }
 
-static int parse_uint(const char *s, unsigned int *out)
-{
+static int parse_uint(const char *s, unsigned int *out) {
     char *end;
     unsigned long v;
     errno = 0;
@@ -262,8 +252,7 @@ static int parse_uint(const char *s, unsigned int *out)
 
 /* Mark the tests named in a comma-separated list. Returns 0, or -1 on an
  * unknown name (which is reported to stderr). "all" selects everything. */
-static int select_tests(const char *list, bool selected[TEST_COUNT])
-{
+static int select_tests(const char *list, bool selected[TEST_COUNT]) {
     char *buf;
     char *tok;
     char *save = NULL;
@@ -282,8 +271,7 @@ static int select_tests(const char *list, bool selected[TEST_COUNT])
         return -1;
     }
 
-    for (tok = strtok_r(buf, ",", &save); tok != NULL;
-         tok = strtok_r(NULL, ",", &save)) {
+    for (tok = strtok_r(buf, ",", &save); tok != NULL; tok = strtok_r(NULL, ",", &save)) {
         const struct test_descriptor *d = tests_find_by_name(tok);
         if (d == NULL) {
             fprintf(stderr, "[ERROR] unknown test name: '%s'\n", tok);
@@ -297,8 +285,7 @@ static int select_tests(const char *list, bool selected[TEST_COUNT])
     return 0;
 }
 
-int main(int argc, char **argv)
-{
+int main(int argc, char **argv) {
     struct test_config cfg;
     struct device_selector sel;
     bool selected[TEST_COUNT];
@@ -370,127 +357,124 @@ int main(int argc, char **argv)
             break;
         }
         switch (c) {
-            case OPT_JSON:
-                want_json = true;
-                break;
-            case OPT_REPORT:
-                want_report = true;
-                break;
-            case OPT_COLOR:
-                want_color = true;
-                break;
-            case 'v':
-                verbose = true;
-                break;
-            case OPT_SERIAL:
-                sel.mode = DEVICE_SELECT_SERIAL;
-                sel.serial = optarg;
-                saw_serial = 1;
-                break;
-            case OPT_INSTANCE:
-                sel.mode = DEVICE_SELECT_INSTANCE;
-                if (parse_uint(optarg, &sel.instance) != 0) {
-                    fprintf(stderr, "[ERROR] invalid --instance: %s\n", optarg);
-                    return EXIT_FATAL;
-                }
-                saw_instance = 1;
-                break;
-            case OPT_DURATION:
-                if (parse_double(optarg, &cfg.duration_s) != 0 || cfg.duration_s <= 0) {
-                    fprintf(stderr, "[ERROR] invalid --duration: %s\n", optarg);
-                    return EXIT_FATAL;
-                }
-                break;
-            case OPT_SAMPLE_RATE: {
-                unsigned int sr;
-                if (parse_uint(optarg, &sr) != 0 || sr == 0) {
-                    fprintf(stderr, "[ERROR] invalid --sample-rate: %s\n", optarg);
-                    return EXIT_FATAL;
-                }
-                cfg.sample_rate = sr;
-                break;
-            }
-            case OPT_NUM_TRANSFERS:
-                if (parse_uint(optarg, &cfg.num_transfers) != 0 || cfg.num_transfers == 0) {
-                    fprintf(stderr, "[ERROR] invalid --num-transfers: %s\n", optarg);
-                    return EXIT_FATAL;
-                }
-                break;
-            case OPT_BUFFER_SIZE:
-                if (parse_uint(optarg, &cfg.buffer_size) != 0 || cfg.buffer_size == 0) {
-                    fprintf(stderr, "[ERROR] invalid --buffer-size: %s\n", optarg);
-                    return EXIT_FATAL;
-                }
-                break;
-            case OPT_TESTS:
-                tests_arg = optarg;
-                tests_specified = true;
-                break;
-            case OPT_CHANNELS_2X:
-                cfg.channels_2x = true;
-                break;
-            case OPT_INTEGRITY_MAX_ERRORS:
-                if (parse_uint(optarg, &cfg.integrity_max_errors) != 0) {
-                    fprintf(stderr, "[ERROR] invalid --integrity-max-errors: %s\n", optarg);
-                    return EXIT_FATAL;
-                }
-                break;
-            case OPT_JITTER_EPOCH:
-                if (parse_double(optarg, &cfg.jitter_epoch_ms) != 0 ||
-                    cfg.jitter_epoch_ms <= 0) {
-                    fprintf(stderr, "[ERROR] invalid --jitter-epoch: %s\n", optarg);
-                    return EXIT_FATAL;
-                }
-                break;
-            case OPT_JITTER_MAX_CV:
-                if (parse_double(optarg, &cfg.jitter_max_cv) != 0 || cfg.jitter_max_cv < 0) {
-                    fprintf(stderr, "[ERROR] invalid --jitter-max-cv: %s\n", optarg);
-                    return EXIT_FATAL;
-                }
-                break;
-            case OPT_LATENCY_BUFFER_SIZE:
-                if (parse_uint(optarg, &cfg.latency_buffer_size) != 0 ||
-                    cfg.latency_buffer_size < 4) {
-                    fprintf(stderr,
-                            "[ERROR] invalid --latency-buffer-size (min 4): %s\n", optarg);
-                    return EXIT_FATAL;
-                }
-                break;
-            case OPT_LATENCY_PROBES:
-                if (parse_uint(optarg, &cfg.latency_probes) != 0 || cfg.latency_probes == 0) {
-                    fprintf(stderr, "[ERROR] invalid --latency-probes: %s\n", optarg);
-                    return EXIT_FATAL;
-                }
-                break;
-            case OPT_LATENCY_WARMUP:
-                if (parse_uint(optarg, &cfg.latency_warmup) != 0) {
-                    fprintf(stderr, "[ERROR] invalid --latency-warmup: %s\n", optarg);
-                    return EXIT_FATAL;
-                }
-                break;
-            case OPT_LATENCY_MAX_MEAN_US:
-                if (parse_double(optarg, &cfg.latency_max_mean_us) != 0 ||
-                    cfg.latency_max_mean_us <= 0) {
-                    fprintf(stderr, "[ERROR] invalid --latency-max-mean-us: %s\n", optarg);
-                    return EXIT_FATAL;
-                }
-                break;
-            case OPT_HELP:
-                print_usage(stdout, argv[0]);
-                return EXIT_ALL_PASSED;
-            case OPT_VERBOSE_HELP:
-                print_verbose_help(stdout, argv[0]);
-                return EXIT_ALL_PASSED;
-            case OPT_VERSION: {
-                struct bladerf_version lib;
-                bladerf_version(&lib);
-                printf("bladerf-usb-tester %s (libbladeRF %s)\n", BUT_VERSION,
-                       lib.describe != NULL ? lib.describe : "?");
-                return EXIT_ALL_PASSED;
-            }
-            default:
-                print_usage(stderr, argv[0]);
+        case OPT_JSON:
+            want_json = true;
+            break;
+        case OPT_REPORT:
+            want_report = true;
+            break;
+        case OPT_COLOR:
+            want_color = true;
+            break;
+        case 'v':
+            verbose = true;
+            break;
+        case OPT_SERIAL:
+            sel.mode = DEVICE_SELECT_SERIAL;
+            sel.serial = optarg;
+            saw_serial = 1;
+            break;
+        case OPT_INSTANCE:
+            sel.mode = DEVICE_SELECT_INSTANCE;
+            if (parse_uint(optarg, &sel.instance) != 0) {
+                fprintf(stderr, "[ERROR] invalid --instance: %s\n", optarg);
                 return EXIT_FATAL;
+            }
+            saw_instance = 1;
+            break;
+        case OPT_DURATION:
+            if (parse_double(optarg, &cfg.duration_s) != 0 || cfg.duration_s <= 0) {
+                fprintf(stderr, "[ERROR] invalid --duration: %s\n", optarg);
+                return EXIT_FATAL;
+            }
+            break;
+        case OPT_SAMPLE_RATE: {
+            unsigned int sr;
+            if (parse_uint(optarg, &sr) != 0 || sr == 0) {
+                fprintf(stderr, "[ERROR] invalid --sample-rate: %s\n", optarg);
+                return EXIT_FATAL;
+            }
+            cfg.sample_rate = sr;
+            break;
+        }
+        case OPT_NUM_TRANSFERS:
+            if (parse_uint(optarg, &cfg.num_transfers) != 0 || cfg.num_transfers == 0) {
+                fprintf(stderr, "[ERROR] invalid --num-transfers: %s\n", optarg);
+                return EXIT_FATAL;
+            }
+            break;
+        case OPT_BUFFER_SIZE:
+            if (parse_uint(optarg, &cfg.buffer_size) != 0 || cfg.buffer_size == 0) {
+                fprintf(stderr, "[ERROR] invalid --buffer-size: %s\n", optarg);
+                return EXIT_FATAL;
+            }
+            break;
+        case OPT_TESTS:
+            tests_arg = optarg;
+            tests_specified = true;
+            break;
+        case OPT_CHANNELS_2X:
+            cfg.channels_2x = true;
+            break;
+        case OPT_INTEGRITY_MAX_ERRORS:
+            if (parse_uint(optarg, &cfg.integrity_max_errors) != 0) {
+                fprintf(stderr, "[ERROR] invalid --integrity-max-errors: %s\n", optarg);
+                return EXIT_FATAL;
+            }
+            break;
+        case OPT_JITTER_EPOCH:
+            if (parse_double(optarg, &cfg.jitter_epoch_ms) != 0 || cfg.jitter_epoch_ms <= 0) {
+                fprintf(stderr, "[ERROR] invalid --jitter-epoch: %s\n", optarg);
+                return EXIT_FATAL;
+            }
+            break;
+        case OPT_JITTER_MAX_CV:
+            if (parse_double(optarg, &cfg.jitter_max_cv) != 0 || cfg.jitter_max_cv < 0) {
+                fprintf(stderr, "[ERROR] invalid --jitter-max-cv: %s\n", optarg);
+                return EXIT_FATAL;
+            }
+            break;
+        case OPT_LATENCY_BUFFER_SIZE:
+            if (parse_uint(optarg, &cfg.latency_buffer_size) != 0 || cfg.latency_buffer_size < 4) {
+                fprintf(stderr, "[ERROR] invalid --latency-buffer-size (min 4): %s\n", optarg);
+                return EXIT_FATAL;
+            }
+            break;
+        case OPT_LATENCY_PROBES:
+            if (parse_uint(optarg, &cfg.latency_probes) != 0 || cfg.latency_probes == 0) {
+                fprintf(stderr, "[ERROR] invalid --latency-probes: %s\n", optarg);
+                return EXIT_FATAL;
+            }
+            break;
+        case OPT_LATENCY_WARMUP:
+            if (parse_uint(optarg, &cfg.latency_warmup) != 0) {
+                fprintf(stderr, "[ERROR] invalid --latency-warmup: %s\n", optarg);
+                return EXIT_FATAL;
+            }
+            break;
+        case OPT_LATENCY_MAX_MEAN_US:
+            if (parse_double(optarg, &cfg.latency_max_mean_us) != 0 ||
+                cfg.latency_max_mean_us <= 0) {
+                fprintf(stderr, "[ERROR] invalid --latency-max-mean-us: %s\n", optarg);
+                return EXIT_FATAL;
+            }
+            break;
+        case OPT_HELP:
+            print_usage(stdout, argv[0]);
+            return EXIT_ALL_PASSED;
+        case OPT_VERBOSE_HELP:
+            print_verbose_help(stdout, argv[0]);
+            return EXIT_ALL_PASSED;
+        case OPT_VERSION: {
+            struct bladerf_version lib;
+            bladerf_version(&lib);
+            printf("bladerf-usb-tester %s (libbladeRF %s)\n", BUT_VERSION,
+                   lib.describe != NULL ? lib.describe : "?");
+            return EXIT_ALL_PASSED;
+        }
+        default:
+            print_usage(stderr, argv[0]);
+            return EXIT_FATAL;
         }
     }
 
@@ -499,8 +483,7 @@ int main(int argc, char **argv)
         return EXIT_FATAL;
     }
     if (cfg.latency_warmup >= cfg.latency_probes) {
-        fprintf(stderr,
-                "[ERROR] --latency-warmup (%u) must be less than --latency-probes (%u)\n",
+        fprintf(stderr, "[ERROR] --latency-warmup (%u) must be less than --latency-probes (%u)\n",
                 cfg.latency_warmup, cfg.latency_probes);
         return EXIT_FATAL;
     }
@@ -521,8 +504,7 @@ int main(int argc, char **argv)
 
     /* Silence libbladeRF's internal log output unless -v was given. The tool
      * still prints its own [ERROR]/[WARN] diagnostics for the calls it makes. */
-    bladerf_log_set_verbosity(verbose ? BLADERF_LOG_LEVEL_VERBOSE
-                                      : BLADERF_LOG_LEVEL_SILENT);
+    bladerf_log_set_verbosity(verbose ? BLADERF_LOG_LEVEL_VERBOSE : BLADERF_LOG_LEVEL_SILENT);
 
     /* Open + validate the device. */
     status = device_open_selected(&sel, &dev);

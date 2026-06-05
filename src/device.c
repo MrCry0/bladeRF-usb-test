@@ -3,38 +3,36 @@
 #include <stdio.h>
 #include <string.h>
 
-const char *device_speed_str(bladerf_dev_speed speed)
-{
+const char *device_speed_str(bladerf_dev_speed speed) {
     switch (speed) {
-        case BLADERF_DEVICE_SPEED_SUPER:
-            return "SuperSpeed";
-        case BLADERF_DEVICE_SPEED_HIGH:
-            return "HighSpeed";
-        case BLADERF_DEVICE_SPEED_UNKNOWN:
-        default:
-            return "Unknown";
+    case BLADERF_DEVICE_SPEED_SUPER:
+        return "SuperSpeed";
+    case BLADERF_DEVICE_SPEED_HIGH:
+        return "HighSpeed";
+    case BLADERF_DEVICE_SPEED_UNKNOWN:
+    default:
+        return "Unknown";
     }
 }
 
-int device_open_selected(const struct device_selector *sel, struct bladerf **dev)
-{
+int device_open_selected(const struct device_selector *sel, struct bladerf **dev) {
     struct bladerf_devinfo info;
     int status;
 
     bladerf_init_devinfo(&info);
 
     switch (sel->mode) {
-        case DEVICE_SELECT_SERIAL:
-            /* serial is BLADERF_SERIAL_LENGTH; copy defensively. */
-            strncpy(info.serial, sel->serial, sizeof(info.serial) - 1);
-            info.serial[sizeof(info.serial) - 1] = '\0';
-            break;
-        case DEVICE_SELECT_INSTANCE:
-            info.instance = sel->instance;
-            break;
-        case DEVICE_SELECT_FIRST:
-        default:
-            break;
+    case DEVICE_SELECT_SERIAL:
+        /* serial is BLADERF_SERIAL_LENGTH; copy defensively. */
+        strncpy(info.serial, sel->serial, sizeof(info.serial) - 1);
+        info.serial[sizeof(info.serial) - 1] = '\0';
+        break;
+    case DEVICE_SELECT_INSTANCE:
+        info.instance = sel->instance;
+        break;
+    case DEVICE_SELECT_FIRST:
+    default:
+        break;
     }
 
     status = bladerf_open_with_devinfo(dev, &info);
@@ -42,19 +40,18 @@ int device_open_selected(const struct device_selector *sel, struct bladerf **dev
         if (status == BLADERF_ERR_NODEV) {
             fprintf(stderr, "[ERROR] No device found");
             switch (sel->mode) {
-                case DEVICE_SELECT_SERIAL:
-                    fprintf(stderr, " matching serial '%s'", sel->serial);
-                    break;
-                case DEVICE_SELECT_INSTANCE:
-                    fprintf(stderr, " at instance %u", sel->instance);
-                    break;
-                default:
-                    break;
+            case DEVICE_SELECT_SERIAL:
+                fprintf(stderr, " matching serial '%s'", sel->serial);
+                break;
+            case DEVICE_SELECT_INSTANCE:
+                fprintf(stderr, " at instance %u", sel->instance);
+                break;
+            default:
+                break;
             }
             fprintf(stderr, "\n");
         } else {
-            fprintf(stderr, "[ERROR] bladerf_open_with_devinfo: %s\n",
-                    bladerf_strerror(status));
+            fprintf(stderr, "[ERROR] bladerf_open_with_devinfo: %s\n", bladerf_strerror(status));
         }
         return status;
     }
@@ -62,35 +59,30 @@ int device_open_selected(const struct device_selector *sel, struct bladerf **dev
     return 0;
 }
 
-int device_validate(struct bladerf *dev)
-{
+int device_validate(struct bladerf *dev) {
     int status;
 
     status = bladerf_is_fpga_configured(dev);
     if (status < 0) {
-        fprintf(stderr, "[ERROR] bladerf_is_fpga_configured: %s\n",
-                bladerf_strerror(status));
+        fprintf(stderr, "[ERROR] bladerf_is_fpga_configured: %s\n", bladerf_strerror(status));
         return status;
     }
     if (status == 0) {
-        fprintf(stderr,
-                "[ERROR] FPGA not loaded — run: "
-                "bladerf-cli -l hostedxA4-latest.rbf\n");
+        fprintf(stderr, "[ERROR] FPGA not loaded — run: "
+                        "bladerf-cli -l hostedxA4-latest.rbf\n");
         return BLADERF_ERR_UNSUPPORTED;
     }
 
     if (!bladerf_is_loopback_mode_supported(dev, BLADERF_LB_FIRMWARE)) {
-        fprintf(stderr,
-                "[ERROR] BLADERF_LB_FIRMWARE loopback is not supported on this "
-                "device.\n");
+        fprintf(stderr, "[ERROR] BLADERF_LB_FIRMWARE loopback is not supported on this "
+                        "device.\n");
         return BLADERF_ERR_UNSUPPORTED;
     }
 
     return 0;
 }
 
-static void copy_version(char *dst, size_t dstlen, const struct bladerf_version *v)
-{
+static void copy_version(char *dst, size_t dstlen, const struct bladerf_version *v) {
     if (v->describe != NULL && v->describe[0] != '\0') {
         snprintf(dst, dstlen, "%s", v->describe);
     } else {
@@ -98,8 +90,7 @@ static void copy_version(char *dst, size_t dstlen, const struct bladerf_version 
     }
 }
 
-int device_query_info(struct bladerf *dev, struct device_info *info)
-{
+int device_query_info(struct bladerf *dev, struct device_info *info) {
     struct bladerf_devinfo devinfo;
     struct bladerf_version ver;
     bladerf_dev_speed speed;
@@ -114,8 +105,7 @@ int device_query_info(struct bladerf *dev, struct device_info *info)
 
     status = bladerf_get_devinfo(dev, &devinfo);
     if (status == 0) {
-        snprintf(info->backend, sizeof(info->backend), "%s",
-                 bladerf_backend_str(devinfo.backend));
+        snprintf(info->backend, sizeof(info->backend), "%s", bladerf_backend_str(devinfo.backend));
         snprintf(info->serial, sizeof(info->serial), "%s", devinfo.serial);
         info->usb_bus = devinfo.usb_bus;
         info->usb_addr = devinfo.usb_addr;

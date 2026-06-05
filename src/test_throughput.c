@@ -28,7 +28,7 @@
 
 struct tp_state {
     volatile sig_atomic_t *stop;
-    uint64_t samples;       /* counted in the callback */
+    uint64_t samples; /* counted in the callback */
     bool tx;
     /* TX only: own buffer pool. On TX callbacks `samples` is the just-sent
      * buffer and is NULL on the initial calls, so TX must supply buffers from
@@ -39,9 +39,8 @@ struct tp_state {
 };
 
 static void *tp_callback(struct bladerf *dev, struct bladerf_stream *stream,
-                         struct bladerf_metadata *meta, void *samples,
-                         size_t num_samples, void *user_data)
-{
+                         struct bladerf_metadata *meta, void *samples, size_t num_samples,
+                         void *user_data) {
     struct tp_state *st = user_data;
 
     (void)dev;
@@ -71,8 +70,7 @@ static void *tp_callback(struct bladerf *dev, struct bladerf_stream *stream,
 }
 
 int test_throughput_run(struct bladerf *dev, const struct test_config *cfg,
-                        struct test_result *out)
-{
+                        struct test_result *out) {
     struct throughput_result *r = &out->u.throughput;
     volatile sig_atomic_t stop = 0;
     struct tp_state tx_st = {0};
@@ -104,12 +102,10 @@ int test_throughput_run(struct bladerf *dev, const struct test_config *cfg,
         goto cleanup_loopback;
     }
 
-    if (async_stream_init(&rx, dev, stream_layout(false, cfg->channels_2x),
-                          BLADERF_FORMAT_SC16_Q11, bufsz, nbuf,
-                          cfg->num_transfers, tp_callback, &rx_st) != 0 ||
-        async_stream_init(&tx, dev, stream_layout(true, cfg->channels_2x),
-                          BLADERF_FORMAT_SC16_Q11, bufsz, nbuf,
-                          cfg->num_transfers, tp_callback, &tx_st) != 0) {
+    if (async_stream_init(&rx, dev, stream_layout(false, cfg->channels_2x), BLADERF_FORMAT_SC16_Q11,
+                          bufsz, nbuf, cfg->num_transfers, tp_callback, &rx_st) != 0 ||
+        async_stream_init(&tx, dev, stream_layout(true, cfg->channels_2x), BLADERF_FORMAT_SC16_Q11,
+                          bufsz, nbuf, cfg->num_transfers, tp_callback, &tx_st) != 0) {
         rc = -1;
         goto cleanup_streams;
     }
@@ -161,8 +157,8 @@ int test_throughput_run(struct bladerf *dev, const struct test_config *cfg,
 
     snprintf(out->summary, sizeof(out->summary),
              "TX %.3f Msps / %.1f MB/s (%.1f%%)  RX %.3f Msps / %.1f MB/s (%.1f%%)",
-             r->tx_rate_msps, r->tx_throughput_mbps, r->tx_efficiency_pct,
-             r->rx_rate_msps, r->rx_throughput_mbps, r->rx_efficiency_pct);
+             r->tx_rate_msps, r->tx_throughput_mbps, r->tx_efficiency_pct, r->rx_rate_msps,
+             r->rx_throughput_mbps, r->rx_efficiency_pct);
 
 cleanup_modules:
     if (tx_enabled) {

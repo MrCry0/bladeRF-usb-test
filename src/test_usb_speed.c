@@ -26,8 +26,7 @@
 #define USB_SPEED_TEST_RATE_SPS 61440000.0
 
 int test_usb_speed_run(struct bladerf *dev, const struct test_config *cfg,
-                       struct test_result *out)
-{
+                       struct test_result *out) {
     struct usb_speed_result *r = &out->u.usb_speed;
     bladerf_dev_speed speed = bladerf_device_speed(dev);
     double channels = cfg->channels_2x ? 2.0 : 1.0;
@@ -39,18 +38,18 @@ int test_usb_speed_run(struct bladerf *dev, const struct test_config *cfg,
     r->usb_speed_raw = (int)speed;
 
     switch (speed) {
-        case BLADERF_DEVICE_SPEED_SUPER:
-            r->theoretical_max_mbps = SS_THEORETICAL_MBPS;
-            r->practical_ceiling_mbps = SS_PRACTICAL_MBPS;
-            break;
-        case BLADERF_DEVICE_SPEED_HIGH:
-            r->theoretical_max_mbps = HS_THEORETICAL_MBPS;
-            r->practical_ceiling_mbps = HS_PRACTICAL_MBPS;
-            break;
-        default:
-            r->theoretical_max_mbps = 0.0;
-            r->practical_ceiling_mbps = 0.0;
-            break;
+    case BLADERF_DEVICE_SPEED_SUPER:
+        r->theoretical_max_mbps = SS_THEORETICAL_MBPS;
+        r->practical_ceiling_mbps = SS_PRACTICAL_MBPS;
+        break;
+    case BLADERF_DEVICE_SPEED_HIGH:
+        r->theoretical_max_mbps = HS_THEORETICAL_MBPS;
+        r->practical_ceiling_mbps = HS_PRACTICAL_MBPS;
+        break;
+    default:
+        r->theoretical_max_mbps = 0.0;
+        r->practical_ceiling_mbps = 0.0;
+        break;
     }
 
     r->test_rate_msps = USB_SPEED_TEST_RATE_SPS / 1e6;
@@ -65,14 +64,14 @@ int test_usb_speed_run(struct bladerf *dev, const struct test_config *cfg,
         fprintf(stderr,
                 "[WARN] USB link (%s, ceiling %.1f MB/s) cannot sustain %.1f MB/s "
                 "required for %.2f Msps%s\n",
-                r->usb_speed, r->practical_ceiling_mbps, required,
-                r->test_rate_msps, cfg->channels_2x ? " (2ch)" : "");
+                r->usb_speed, r->practical_ceiling_mbps, required, r->test_rate_msps,
+                cfg->channels_2x ? " (2ch)" : "");
     }
 
     snprintf(out->summary, sizeof(out->summary),
-             "USB %s — %s for %.2f Msps (need %.1f MB/s, ceiling %.1f MB/s)",
-             r->usb_speed, r->sufficient ? "sufficient" : "INSUFFICIENT",
-             r->test_rate_msps, required, r->practical_ceiling_mbps);
+             "USB %s — %s for %.2f Msps (need %.1f MB/s, ceiling %.1f MB/s)", r->usb_speed,
+             r->sufficient ? "sufficient" : "INSUFFICIENT", r->test_rate_msps, required,
+             r->practical_ceiling_mbps);
 
     return 0;
 }

@@ -24,8 +24,8 @@ enum device_select_mode {
 /** Device selection request, built from the CLI. */
 struct device_selector {
     enum device_select_mode mode;
-    const char *serial;     /**< Valid when mode == DEVICE_SELECT_SERIAL. */
-    unsigned int instance;  /**< Valid when mode == DEVICE_SELECT_INSTANCE. */
+    const char *serial;    /**< Valid when mode == DEVICE_SELECT_SERIAL. */
+    unsigned int instance; /**< Valid when mode == DEVICE_SELECT_INSTANCE. */
 };
 
 /** Snapshot of device identity for the report header / JSON "device" object. */
@@ -34,8 +34,8 @@ struct device_info {
     char serial[64];
     uint8_t usb_bus;
     uint8_t usb_addr;
-    const char *usb_speed;  /**< "SuperSpeed" / "HighSpeed" / "Unknown". */
-    int usb_speed_raw;      /**< Raw bladerf_dev_speed value. */
+    const char *usb_speed; /**< "SuperSpeed" / "HighSpeed" / "Unknown". */
+    int usb_speed_raw;     /**< Raw bladerf_dev_speed value. */
     bool fpga_loaded;
     char fpga_version[32];
     char fw_version[32];
