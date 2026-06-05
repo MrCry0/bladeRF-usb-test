@@ -28,8 +28,11 @@ cmake -S "$src/bladeRF/host" -B "$src/build" \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX=/usr \
     -DENABLE_BACKEND_LIBUSB=ON \
-    -DBUILD_DOCUMENTATION=OFF \
-    -DBUILD_BLADERF_FSK=OFF
-cmake --build "$src/build" --parallel
-cmake --install "$src/build"
+    -DBUILD_DOCUMENTATION=OFF
+# Build and install only the shared library (plus its headers, pkg-config and
+# CMake config files via the library's own install script). The bundled CLI and
+# FSK utilities are not needed and the FSK target has an upstream parallel-build
+# link ordering bug, so skip them entirely.
+cmake --build "$src/build" --target libbladerf_shared --parallel
+cmake -P "$src/build/libraries/libbladeRF/cmake_install.cmake"
 ldconfig
