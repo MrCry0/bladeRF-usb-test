@@ -53,10 +53,10 @@ bool async_status_ok(int status);
 struct async_stream {
     struct bladerf *dev;
     struct bladerf_stream *stream;
-    void **buffers;               /**< Allocated by bladerf_init_stream. */
+    void **buffers; /**< Allocated by bladerf_init_stream. */
     bladerf_channel_layout layout;
     pthread_t thread;
-    int status;                   /**< Result of bladerf_stream(). */
+    int status; /**< Result of bladerf_stream(). */
     bool inited;
     bool thread_started;
 };
@@ -75,11 +75,9 @@ struct async_stream {
  * @param[in]   user_data     Opaque pointer passed to @p cb.
  * @return 0 on success, negative libbladeRF status on failure.
  */
-int async_stream_init(struct async_stream *as, struct bladerf *dev,
-                      bladerf_channel_layout layout, bladerf_format fmt,
-                      unsigned int buffer_size, unsigned int num_buffers,
-                      unsigned int num_transfers, bladerf_stream_cb cb,
-                      void *user_data);
+int async_stream_init(struct async_stream *as, struct bladerf *dev, bladerf_channel_layout layout,
+                      bladerf_format fmt, unsigned int buffer_size, unsigned int num_buffers,
+                      unsigned int num_transfers, bladerf_stream_cb cb, void *user_data);
 
 /**
  * Launch the streamer thread, which calls bladerf_stream() (blocks until the

@@ -38,9 +38,8 @@ struct jit_rx {
 };
 
 static void *jit_tx_cb(struct bladerf *dev, struct bladerf_stream *stream,
-                       struct bladerf_metadata *meta, void *samples,
-                       size_t num_samples, void *user_data)
-{
+                       struct bladerf_metadata *meta, void *samples, size_t num_samples,
+                       void *user_data) {
     struct jit_tx *st = user_data;
     void *buf;
 
@@ -59,9 +58,8 @@ static void *jit_tx_cb(struct bladerf *dev, struct bladerf_stream *stream,
 }
 
 static void *jit_rx_cb(struct bladerf *dev, struct bladerf_stream *stream,
-                       struct bladerf_metadata *meta, void *samples,
-                       size_t num_samples, void *user_data)
-{
+                       struct bladerf_metadata *meta, void *samples, size_t num_samples,
+                       void *user_data) {
     struct jit_rx *st = user_data;
 
     (void)dev;
@@ -75,9 +73,7 @@ static void *jit_rx_cb(struct bladerf *dev, struct bladerf_stream *stream,
     return samples; /* drain */
 }
 
-int test_jitter_run(struct bladerf *dev, const struct test_config *cfg,
-                    struct test_result *out)
-{
+int test_jitter_run(struct bladerf *dev, const struct test_config *cfg, struct test_result *out) {
     struct jitter_result *r = &out->u.jitter;
     volatile sig_atomic_t stop = 0;
     atomic_uint_fast64_t samples = 0;
@@ -125,12 +121,10 @@ int test_jitter_run(struct bladerf *dev, const struct test_config *cfg,
         goto cleanup_loopback;
     }
 
-    if (async_stream_init(&rx, dev, stream_layout(false, cfg->channels_2x),
-                          BLADERF_FORMAT_SC16_Q11, bufsz, nbuf,
-                          cfg->num_transfers, jit_rx_cb, &rx_st) != 0 ||
-        async_stream_init(&tx, dev, stream_layout(true, cfg->channels_2x),
-                          BLADERF_FORMAT_SC16_Q11, bufsz, nbuf,
-                          cfg->num_transfers, jit_tx_cb, &tx_st) != 0) {
+    if (async_stream_init(&rx, dev, stream_layout(false, cfg->channels_2x), BLADERF_FORMAT_SC16_Q11,
+                          bufsz, nbuf, cfg->num_transfers, jit_rx_cb, &rx_st) != 0 ||
+        async_stream_init(&tx, dev, stream_layout(true, cfg->channels_2x), BLADERF_FORMAT_SC16_Q11,
+                          bufsz, nbuf, cfg->num_transfers, jit_tx_cb, &tx_st) != 0) {
         rc = -1;
         goto cleanup_streams;
     }
@@ -208,8 +202,8 @@ int test_jitter_run(struct bladerf *dev, const struct test_config *cfg,
         out->passed = (r->cv_pct < cfg->jitter_max_cv);
 
         snprintf(out->summary, sizeof(out->summary),
-                 "CV %.2f%% (threshold %.1f%%)  delta %.3f Msps p-p", r->cv_pct,
-                 cfg->jitter_max_cv, r->peak_to_peak_msps);
+                 "CV %.2f%% (threshold %.1f%%)  delta %.3f Msps p-p", r->cv_pct, cfg->jitter_max_cv,
+                 r->peak_to_peak_msps);
     }
 
 cleanup_modules:

@@ -30,32 +30,31 @@
 #include "util.h"
 
 #define LAT_MARKER ((int16_t)0xA5A5)
-#define LAT_RING 4096u           /* outstanding-probe send-time ring (pow2) */
-#define LAT_WAIT_CAP_S 20.0      /* main-thread cap; watchdog backs this up */
+#define LAT_RING 4096u      /* outstanding-probe send-time ring (pow2) */
+#define LAT_WAIT_CAP_S 20.0 /* main-thread cap; watchdog backs this up */
 
 struct lat_tx {
     volatile sig_atomic_t *stop;
     void **buffers;
     size_t nbuf;
     size_t idx;
-    uint32_t seq;             /* next sequence number */
-    volatile double *t_tx;    /* LAT_RING send times, keyed by seq % LAT_RING */
+    uint32_t seq;          /* next sequence number */
+    volatile double *t_tx; /* LAT_RING send times, keyed by seq % LAT_RING */
 };
 
 struct lat_rx {
     volatile sig_atomic_t *stop;
     const volatile double *t_tx;
-    double *rtt_us;        /* collected RTTs (size = probes) */
-    uint64_t target;      /* warmup + probes */
+    double *rtt_us;  /* collected RTTs (size = probes) */
+    uint64_t target; /* warmup + probes */
     uint64_t warmup;
-    uint64_t matched;     /* total markers matched (incl. warmup) */
-    uint64_t measured;    /* stored RTTs */
+    uint64_t matched;  /* total markers matched (incl. warmup) */
+    uint64_t measured; /* stored RTTs */
 };
 
 static void *lat_tx_cb(struct bladerf *dev, struct bladerf_stream *stream,
-                       struct bladerf_metadata *meta, void *samples,
-                       size_t num_samples, void *user_data)
-{
+                       struct bladerf_metadata *meta, void *samples, size_t num_samples,
+                       void *user_data) {
     struct lat_tx *st = user_data;
     int16_t *buf;
     uint32_t seq;
@@ -85,9 +84,8 @@ static void *lat_tx_cb(struct bladerf *dev, struct bladerf_stream *stream,
 }
 
 static void *lat_rx_cb(struct bladerf *dev, struct bladerf_stream *stream,
-                       struct bladerf_metadata *meta, void *samples,
-                       size_t num_samples, void *user_data)
-{
+                       struct bladerf_metadata *meta, void *samples, size_t num_samples,
+                       void *user_data) {
     struct lat_rx *st = user_data;
     const int16_t *buf = samples;
     double t_rx;
@@ -106,8 +104,8 @@ static void *lat_rx_cb(struct bladerf *dev, struct bladerf_stream *stream,
     /* Scan for the marker at sample p+1; the seq is then at sample p. */
     for (p = 0; p + 2 <= num_samples; p++) {
         if (buf[2 * (p + 1)] == LAT_MARKER && buf[2 * (p + 1) + 1] == LAT_MARKER) {
-            uint32_t seq = (uint32_t)(uint16_t)buf[2 * p] |
-                           ((uint32_t)(uint16_t)buf[2 * p + 1] << 16);
+            uint32_t seq =
+                (uint32_t)(uint16_t)buf[2 * p] | ((uint32_t)(uint16_t)buf[2 * p + 1] << 16);
             double t0 = st->t_tx[seq % LAT_RING];
 
             if (t0 > 0.0 && t_rx >= t0) {
@@ -126,9 +124,7 @@ static void *lat_rx_cb(struct bladerf *dev, struct bladerf_stream *stream,
     return samples;
 }
 
-int test_latency_run(struct bladerf *dev, const struct test_config *cfg,
-                     struct test_result *out)
-{
+int test_latency_run(struct bladerf *dev, const struct test_config *cfg, struct test_result *out) {
     struct latency_result *r = &out->u.latency;
     volatile sig_atomic_t stop = 0;
     struct lat_tx tx_st = {0};
@@ -187,12 +183,10 @@ int test_latency_run(struct bladerf *dev, const struct test_config *cfg,
         goto cleanup_loopback;
     }
 
-    if (async_stream_init(&rx, dev, stream_layout(false, cfg->channels_2x),
-                          BLADERF_FORMAT_SC16_Q11, bufsz, nbuf,
-                          cfg->num_transfers, lat_rx_cb, &rx_st) != 0 ||
-        async_stream_init(&tx, dev, stream_layout(true, cfg->channels_2x),
-                          BLADERF_FORMAT_SC16_Q11, bufsz, nbuf,
-                          cfg->num_transfers, lat_tx_cb, &tx_st) != 0) {
+    if (async_stream_init(&rx, dev, stream_layout(false, cfg->channels_2x), BLADERF_FORMAT_SC16_Q11,
+                          bufsz, nbuf, cfg->num_transfers, lat_rx_cb, &rx_st) != 0 ||
+        async_stream_init(&tx, dev, stream_layout(true, cfg->channels_2x), BLADERF_FORMAT_SC16_Q11,
+                          bufsz, nbuf, cfg->num_transfers, lat_tx_cb, &tx_st) != 0) {
         rc = -1;
         goto cleanup_streams;
     }
@@ -253,9 +247,8 @@ int test_latency_run(struct bladerf *dev, const struct test_config *cfg,
 
         out->passed = (mean < cfg->latency_max_mean_us);
 
-        snprintf(out->summary, sizeof(out->summary),
-                 "mean RTT %.0f us  p99 %.0f us (%llu probes)", r->mean_rtt_us,
-                 r->p99_rtt_us, (unsigned long long)rx_st.measured);
+        snprintf(out->summary, sizeof(out->summary), "mean RTT %.0f us  p99 %.0f us (%llu probes)",
+                 r->mean_rtt_us, r->p99_rtt_us, (unsigned long long)rx_st.measured);
     } else {
         snprintf(out->summary, sizeof(out->summary), "no probes measured");
     }

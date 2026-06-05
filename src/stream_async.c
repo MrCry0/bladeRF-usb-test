@@ -3,8 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
-unsigned int async_num_buffers(unsigned int num_transfers)
-{
+unsigned int async_num_buffers(unsigned int num_transfers) {
     unsigned int n = num_transfers * 2u;
     if (n < 16u) {
         n = 16u;
@@ -12,13 +11,9 @@ unsigned int async_num_buffers(unsigned int num_transfers)
     return n;
 }
 
-bool async_status_ok(int status)
-{
-    return status == 0 || status == BLADERF_ERR_TIMEOUT;
-}
+bool async_status_ok(int status) { return status == 0 || status == BLADERF_ERR_TIMEOUT; }
 
-unsigned int async_round_buffer_size(unsigned int n)
-{
+unsigned int async_round_buffer_size(unsigned int n) {
     const unsigned int mult = 2048u;
     if (n < mult) {
         return mult;
@@ -26,8 +21,7 @@ unsigned int async_round_buffer_size(unsigned int n)
     return ((n + mult - 1u) / mult) * mult;
 }
 
-static void *streamer_thread(void *arg)
-{
+static void *streamer_thread(void *arg) {
     struct async_stream *as = arg;
     int status = bladerf_stream(as->stream, as->layout);
     if (status < 0) {
@@ -41,20 +35,17 @@ static void *streamer_thread(void *arg)
     return NULL;
 }
 
-int async_stream_init(struct async_stream *as, struct bladerf *dev,
-                      bladerf_channel_layout layout, bladerf_format fmt,
-                      unsigned int buffer_size, unsigned int num_buffers,
-                      unsigned int num_transfers, bladerf_stream_cb cb,
-                      void *user_data)
-{
+int async_stream_init(struct async_stream *as, struct bladerf *dev, bladerf_channel_layout layout,
+                      bladerf_format fmt, unsigned int buffer_size, unsigned int num_buffers,
+                      unsigned int num_transfers, bladerf_stream_cb cb, void *user_data) {
     int status;
 
     memset(as, 0, sizeof(*as));
     as->dev = dev;
     as->layout = layout;
 
-    status = bladerf_init_stream(&as->stream, dev, cb, &as->buffers, num_buffers,
-                                 fmt, buffer_size, num_transfers, user_data);
+    status = bladerf_init_stream(&as->stream, dev, cb, &as->buffers, num_buffers, fmt, buffer_size,
+                                 num_transfers, user_data);
     if (status != 0) {
         fprintf(stderr, "[ERROR] bladerf_init_stream: %s\n", bladerf_strerror(status));
         as->stream = NULL;
@@ -64,8 +55,7 @@ int async_stream_init(struct async_stream *as, struct bladerf *dev,
     return 0;
 }
 
-int async_stream_start(struct async_stream *as)
-{
+int async_stream_start(struct async_stream *as) {
     if (pthread_create(&as->thread, NULL, streamer_thread, as) != 0) {
         fprintf(stderr, "[ERROR] pthread_create(streamer) failed\n");
         return -1;
@@ -74,16 +64,14 @@ int async_stream_start(struct async_stream *as)
     return 0;
 }
 
-void async_stream_join(struct async_stream *as)
-{
+void async_stream_join(struct async_stream *as) {
     if (as->thread_started) {
         pthread_join(as->thread, NULL);
         as->thread_started = false;
     }
 }
 
-void async_stream_deinit(struct async_stream *as)
-{
+void async_stream_deinit(struct async_stream *as) {
     if (as->inited && as->stream != NULL) {
         bladerf_deinit_stream(as->stream);
         as->stream = NULL;

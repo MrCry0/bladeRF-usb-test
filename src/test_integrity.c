@@ -57,9 +57,8 @@ struct integ_rx {
 };
 
 static void *integ_tx_cb(struct bladerf *dev, struct bladerf_stream *stream,
-                         struct bladerf_metadata *meta, void *samples,
-                         size_t num_samples, void *user_data)
-{
+                         struct bladerf_metadata *meta, void *samples, size_t num_samples,
+                         void *user_data) {
     struct integ_tx *st = user_data;
     int16_t *buf;
     size_t j;
@@ -88,8 +87,7 @@ static void *integ_tx_cb(struct bladerf *dev, struct bladerf_stream *stream,
 }
 
 /* Confirm a run of `run` samples from flat index p matches base counter c. */
-static bool verify_run(const int16_t *buf, unsigned int p, unsigned int run, uint32_t c)
-{
+static bool verify_run(const int16_t *buf, unsigned int p, unsigned int run, uint32_t c) {
     unsigned int j;
     for (j = 0; j < run; j++) {
         uint32_t k = (c + j) & (PAT_PERIOD - 1);
@@ -101,8 +99,7 @@ static bool verify_run(const int16_t *buf, unsigned int p, unsigned int run, uin
     return true;
 }
 
-static bool integ_should_stop(const struct integ_rx *st)
-{
+static bool integ_should_stop(const struct integ_rx *st) {
     if (st->cfg->integrity_max_errors == 0) {
         return st->error_count > 0;
     }
@@ -110,9 +107,8 @@ static bool integ_should_stop(const struct integ_rx *st)
 }
 
 static void *integ_rx_cb(struct bladerf *dev, struct bladerf_stream *stream,
-                         struct bladerf_metadata *meta, void *samples,
-                         size_t num_samples, void *user_data)
-{
+                         struct bladerf_metadata *meta, void *samples, size_t num_samples,
+                         void *user_data) {
     struct integ_rx *st = user_data;
     const int16_t *buf = samples;
     unsigned int p;
@@ -161,8 +157,7 @@ static void *integ_rx_cb(struct bladerf *dev, struct bladerf_stream *stream,
 }
 
 int test_integrity_run(struct bladerf *dev, const struct test_config *cfg,
-                       struct test_result *out)
-{
+                       struct test_result *out) {
     struct integrity_result *r = &out->u.integrity;
     volatile sig_atomic_t stop = 0;
     struct integ_tx tx_st = {0};
@@ -193,12 +188,10 @@ int test_integrity_run(struct bladerf *dev, const struct test_config *cfg,
         goto cleanup_loopback;
     }
 
-    if (async_stream_init(&rx, dev, stream_layout(false, cfg->channels_2x),
-                          BLADERF_FORMAT_SC16_Q11, bufsz, nbuf,
-                          cfg->num_transfers, integ_rx_cb, &rx_st) != 0 ||
-        async_stream_init(&tx, dev, stream_layout(true, cfg->channels_2x),
-                          BLADERF_FORMAT_SC16_Q11, bufsz, nbuf,
-                          cfg->num_transfers, integ_tx_cb, &tx_st) != 0) {
+    if (async_stream_init(&rx, dev, stream_layout(false, cfg->channels_2x), BLADERF_FORMAT_SC16_Q11,
+                          bufsz, nbuf, cfg->num_transfers, integ_rx_cb, &rx_st) != 0 ||
+        async_stream_init(&tx, dev, stream_layout(true, cfg->channels_2x), BLADERF_FORMAT_SC16_Q11,
+                          bufsz, nbuf, cfg->num_transfers, integ_tx_cb, &tx_st) != 0) {
         rc = -1;
         goto cleanup_streams;
     }
@@ -234,9 +227,8 @@ int test_integrity_run(struct bladerf *dev, const struct test_config *cfg,
     r->samples_checked = rx_st.samples_checked;
     r->error_count = rx_st.error_count;
     r->first_error_offset = rx_st.first_error;
-    r->ber = rx_st.samples_checked > 0
-                 ? (double)rx_st.error_count / (double)rx_st.samples_checked
-                 : 0.0;
+    r->ber =
+        rx_st.samples_checked > 0 ? (double)rx_st.error_count / (double)rx_st.samples_checked : 0.0;
     r->alignment_offset = rx_st.alignment_offset;
 
     if (async_status_ok(tx.status) && async_status_ok(rx.status) && rx_st.locked) {
@@ -247,10 +239,9 @@ int test_integrity_run(struct bladerf *dev, const struct test_config *cfg,
         }
     }
 
-    snprintf(out->summary, sizeof(out->summary),
-             "%llu samples checked — %llu errors (BER %.3e)",
-             (unsigned long long)rx_st.samples_checked,
-             (unsigned long long)rx_st.error_count, r->ber);
+    snprintf(out->summary, sizeof(out->summary), "%llu samples checked — %llu errors (BER %.3e)",
+             (unsigned long long)rx_st.samples_checked, (unsigned long long)rx_st.error_count,
+             r->ber);
 
 cleanup_modules:
     if (tx_enabled) {
