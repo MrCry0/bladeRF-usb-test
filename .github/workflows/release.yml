@@ -1,0 +1,136 @@
+name: Release
+
+# Build the distribution artifacts and publish a GitHub release whenever a
+# version tag (vX.Y.Z) is pushed. The tag must match the project version in
+# meson.build, which is the single source of truth.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    name: verify tag
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag matches project version
+        run: |
+          version=$(grep -oP "^\s*version:\s*'\K[^']+" meson.build)
+          tag=${GITHUB_REF_NAME#v}
+          if [ "$version" != "$tag" ]; then
+            echo "tag $GITHUB_REF_NAME does not match meson.build version $version"
+            exit 1
+          fi
+
+  deb:
+    name: package (deb)
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential debhelper dpkg-dev fakeroot \
+            meson ninja-build pkg-config libbladerf-dev
+      - name: Build .deb
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          mkdir -p debian/source
+          cp packaging/deb/control   debian/control
+          cp packaging/deb/rules     debian/rules
+          cp packaging/deb/changelog debian/changelog
+          chmod +x debian/rules
+          printf '3.0 (native)\n' > debian/source/format
+          sed -i "1s/([^)]*)/($version-1)/" debian/changelog
+          dpkg-buildpackage -us -uc -b
+          mkdir -p dist
+          mv ../bladerf-usb-tester_*_*.deb dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb
+          path: dist/*.deb
+          if-no-files-found: error
+
+  rpm:
+    name: package (rpm)
+    needs: verify
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    steps:
+      - name: Install build dependencies
+        run: dnf -y install git gcc meson ninja-build pkgconf-pkg-config bladeRF-devel rpm-build python3
+      - uses: actions/checkout@v4
+      - name: Build RPM
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          meson setup build
+          meson dist -C build --no-tests --formats gztar
+          mkdir -p ~/rpmbuild/SOURCES ~/rpmbuild/SPECS dist
+          cp "build/meson-dist/bladerf-usb-tester-$version.tar.gz" ~/rpmbuild/SOURCES/
+          cp packaging/rpm/bladerf-usb-tester.spec ~/rpmbuild/SPECS/
+          sed -i "s/^Version:.*/Version:        $version/" ~/rpmbuild/SPECS/bladerf-usb-tester.spec
+          rpmbuild -ba ~/rpmbuild/SPECS/bladerf-usb-tester.spec
+          find ~/rpmbuild/RPMS ~/rpmbuild/SRPMS -name '*.rpm' -exec cp {} dist/ \;
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rpm
+          path: dist/*.rpm
+          if-no-files-found: error
+
+  dist:
+    name: source tarball
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y meson ninja-build pkg-config libbladerf-dev
+      - name: meson dist
+        run: |
+          meson setup build
+          meson dist -C build --no-tests --formats xztar
+          mkdir -p dist
+          cp build/meson-dist/*.tar.xz dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: source-tarball
+          path: dist/*.tar.xz
+          if-no-files-found: error
+
+  release:
+    name: publish release
+    needs: [deb, rpm, dist]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Extract changelog section
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          awk -v v="$version" '
+            $0 ~ "^## \\[" v "\\]" { flag = 1; next }
+            /^## \[/ && flag { exit }
+            flag { print }
+          ' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then
+            echo "See CHANGELOG.md for the full list of changes." > notes.md
+          fi
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          files=$(find artifacts -type f)
+          gh release create "$GITHUB_REF_NAME" \
+            --title "$GITHUB_REF_NAME" \
+            --notes-file notes.md \
+            --verify-tag \
+            $files

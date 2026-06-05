@@ -1,0 +1,158 @@
+name: CI
+
+# Build, format-check, smoke-test and package on every push and pull request.
+# Tag pushes (v*) are handled by release.yml instead.
+on:
+  push:
+    branches: ['**']
+    tags-ignore: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  format:
+    name: clang-format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install clang-format
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-format
+      - name: Check formatting
+        run: clang-format --dry-run --Werror src/*.c src/*.h
+
+  build:
+    name: build (${{ matrix.name }})
+    runs-on: ${{ matrix.runs-on }}
+    container: ${{ matrix.container }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: ubuntu
+            runs-on: ubuntu-latest
+            container: ''
+          - name: fedora
+            runs-on: ubuntu-latest
+            container: fedora:latest
+    steps:
+      # Install git first inside the Fedora container so actions/checkout works.
+      - name: Install toolchain (Fedora)
+        if: matrix.name == 'fedora'
+        run: dnf -y install git gcc meson ninja-build pkgconf-pkg-config bladeRF-devel
+      - uses: actions/checkout@v4
+      - name: Install toolchain (Ubuntu)
+        if: matrix.name == 'ubuntu'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential meson ninja-build pkg-config libbladerf-dev
+      - name: Configure (warnings as errors)
+        run: meson setup build -Dwerror=true
+      - name: Build
+        run: ninja -C build
+      - name: Smoke test (no hardware required)
+        run: |
+          bin=build/src/bladerf-usb-tester
+          "$bin" --version
+          "$bin" --help >/dev/null
+          "$bin" --verbose-help >/dev/null
+          # CI runners have no bladeRF attached, so a real run must exit 2
+          # (fatal/init error) cleanly - never hang, never crash.
+          set +e
+          "$bin" --tests usb-speed --duration 1 >/dev/null 2>&1
+          rc=$?
+          set -e
+          if [ "$rc" -ne 2 ]; then
+            echo "expected exit code 2 with no device attached, got $rc"
+            exit 1
+          fi
+
+  package-deb:
+    name: package (deb)
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential debhelper dpkg-dev fakeroot \
+            meson ninja-build pkg-config libbladerf-dev
+      - name: Assemble debian/ and stamp version
+        run: |
+          version=$(grep -oP "^\s*version:\s*'\K[^']+" meson.build)
+          echo "Packaging bladerf-usb-tester $version"
+          mkdir -p debian/source
+          cp packaging/deb/control   debian/control
+          cp packaging/deb/rules     debian/rules
+          cp packaging/deb/changelog debian/changelog
+          chmod +x debian/rules
+          printf '3.0 (native)\n' > debian/source/format
+          # meson.build is the single source of truth for the version.
+          sed -i "1s/([^)]*)/($version-1)/" debian/changelog
+      - name: Build .deb
+        run: dpkg-buildpackage -us -uc -b
+      - name: Collect artifacts
+        run: |
+          mkdir -p dist
+          mv ../bladerf-usb-tester_*_*.deb dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deb
+          path: dist/*.deb
+          if-no-files-found: error
+
+  package-rpm:
+    name: package (rpm)
+    needs: build
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    steps:
+      - name: Install build dependencies
+        run: dnf -y install git gcc meson ninja-build pkgconf-pkg-config bladeRF-devel rpm-build python3
+      - uses: actions/checkout@v4
+      - name: Build source tarball and RPM
+        run: |
+          version=$(grep -oP "^\s*version:\s*'\K[^']+" meson.build)
+          # meson dist archives the committed tree via git; mark it safe because
+          # the container runs as root and the checkout is owned by another uid.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          meson setup build
+          meson dist -C build --no-tests --formats gztar
+          mkdir -p ~/rpmbuild/SOURCES ~/rpmbuild/SPECS
+          cp "build/meson-dist/bladerf-usb-tester-$version.tar.gz" ~/rpmbuild/SOURCES/
+          cp packaging/rpm/bladerf-usb-tester.spec ~/rpmbuild/SPECS/
+          sed -i "s/^Version:.*/Version:        $version/" ~/rpmbuild/SPECS/bladerf-usb-tester.spec
+          rpmbuild -ba ~/rpmbuild/SPECS/bladerf-usb-tester.spec
+      - name: Collect artifacts
+        run: |
+          mkdir -p dist
+          find ~/rpmbuild/RPMS ~/rpmbuild/SRPMS -name '*.rpm' -exec cp {} dist/ \;
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rpm
+          path: dist/*.rpm
+          if-no-files-found: error
+
+  dist:
+    name: source tarball
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y meson ninja-build pkg-config libbladerf-dev
+      - name: meson dist
+        run: |
+          meson setup build
+          meson dist -C build --no-tests --formats xztar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: source-tarball
+          path: build/meson-dist/*.tar.xz
+          if-no-files-found: error
