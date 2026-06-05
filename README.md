@@ -185,6 +185,14 @@ All 6 tests passed.
   if any libbladeRF/libusb call were to hang, the watchdog flushes a partial
   report and exits with code 2.
 
+## Contributing
+
+Build instructions, coding and commit conventions, and the release process are
+in [CONTRIBUTING.md](CONTRIBUTING.md); the code style is in
+[docs/code-style.md](docs/code-style.md). Pull requests run through CI
+(formatting, a warning-free build on Ubuntu and Fedora, smoke tests, and
+`.deb`/`.rpm`/source-tarball packaging).
+
 ## License
 
 GPL-2.0-or-later — see [LICENSE](LICENSE).

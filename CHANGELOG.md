@@ -5,6 +5,25 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- GitHub Actions CI: warning-free build on an Ubuntu and Fedora matrix,
+  `clang-format` gate, no-hardware smoke tests, and `.deb`/`.rpm`/source-tarball
+  packaging on every push and pull request.
+- GitHub Actions release workflow: pushing a `vX.Y.Z` tag (matching the
+  `meson.build` version) builds the packages and publishes a GitHub release.
+- `CONTRIBUTING.md` and `docs/code-style.md` documenting the build, coding,
+  commit, versioning, and release conventions.
+
+### Changed
+- Normalized all source formatting to the repository `.clang-format` (LLVM base,
+  100 columns). No functional change.
+
+### Fixed
+- Packaging recipes (deb, rpm) now declare version 0.2.0 and point their
+  homepage/URL at the project repository.
+
 ## [0.2.0] - 2026-06-04
 
 ### Added
@@ -35,4 +54,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Meson + Ninja build with `system` and `local` libbladeRF sources.
 - Debian and RPM packaging.
 
-[0.1.0]: https://example.com/bladerf-usb-tester/releases/tag/v0.1.0
+[Unreleased]: https://github.com/MrCry0/bladeRF-usb-test/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/MrCry0/bladeRF-usb-test/releases/tag/v0.2.0
+[0.1.0]: https://github.com/MrCry0/bladeRF-usb-test/releases/tag/v0.1.0
