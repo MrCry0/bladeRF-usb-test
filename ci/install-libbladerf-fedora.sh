@@ -4,8 +4,9 @@
 # Pinned to a release tag for reproducible CI. Installs into the system prefix
 # so pkg-config and the runtime linker resolve it like a distribution package,
 # which is what the Meson build (-Dbladerf_source=system) and the RPM spec
-# expect. A sparse, shallow checkout of host/ keeps the clone small (the full
-# tree also carries FPGA HDL and firmware that this build does not need).
+# expect. The CMake configure step initializes the bundled submodules (the
+# ad936x driver pulls in analogdevicesinc/no-OS), so a full shallow checkout is
+# used rather than a sparse one.
 set -euo pipefail
 
 LIBBLADERF_REF="${LIBBLADERF_REF:-libbladeRF_v2.6.0}"
@@ -19,9 +20,9 @@ dnf -y install libusb1-devel || dnf -y install libusbx-devel
 src="$(mktemp -d)"
 trap 'rm -rf "$src"' EXIT
 
-git clone --depth 1 --branch "$LIBBLADERF_REF" --filter=blob:none --sparse \
+git clone --depth 1 --branch "$LIBBLADERF_REF" \
     https://github.com/Nuand/bladeRF.git "$src/bladeRF"
-git -C "$src/bladeRF" sparse-checkout set host
+git -C "$src/bladeRF" submodule update --init --recursive
 
 cmake -S "$src/bladeRF/host" -B "$src/build" \
     -DCMAKE_BUILD_TYPE=Release \
