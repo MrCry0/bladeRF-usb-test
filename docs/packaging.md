@@ -56,6 +56,13 @@ rpmbuild -ba packaging/rpm/bladerf-usb-tester.spec
 - `Requires: libbladeRF >= 2.2.0`.
 - `BuildRequires: gcc, meson >= 1.1, ninja-build, pkgconfig(libbladeRF)`.
 
+Fedora does not package libbladeRF, so neither the build nor the runtime
+dependency resolves from the stock repositories. CI builds libbladeRF from
+source (`ci/install-libbladerf-fedora.sh`) before building the RPM and passes
+`rpmbuild --nodeps` to skip the unsatisfiable `BuildRequires`. To install the
+resulting package you must provide libbladeRF yourself (build it from source, or
+add a repository that ships it).
+
 ## Version stamping
 
 The Meson build writes `bladerf-usb-tester.version` (just the project version
