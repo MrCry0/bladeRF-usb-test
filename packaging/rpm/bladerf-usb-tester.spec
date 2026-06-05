@@ -1,10 +1,10 @@
 Name:           bladerf-usb-tester
-Version:        0.1.0
+Version:        0.2.0
 Release:        1%{?dist}
 Summary:        USB link throughput and stability tester for bladeRF SDR devices
 
 License:        GPLv2+
-URL:            https://github.com/Nuand/bladeRF
+URL:            https://github.com/MrCry0/bladeRF-usb-test
 Source0:        %{name}-%{version}.tar.gz
 
 BuildRequires:  gcc
@@ -41,5 +41,9 @@ summary.
 %{_datadir}/bladerf-usb-tester/bladerf-usb-tester.version
 
 %changelog
+* Fri Jun 05 2026 Oleksandr Suvorov <cryosay@gmail.com> - 0.2.0-1
+- Add -v/--verbose to surface libbladeRF log output.
+- Stream the human-readable report progressively.
+
 * Wed Jun 03 2026 Oleksandr Suvorov <cryosay@gmail.com> - 0.1.0-1
 - Initial release.

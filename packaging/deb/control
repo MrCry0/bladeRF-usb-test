@@ -9,7 +9,7 @@ Build-Depends:
  pkg-config,
  libbladerf-dev (>= 2.2.0)
 Standards-Version: 4.6.2
-Homepage: https://github.com/Nuand/bladeRF
+Homepage: https://github.com/MrCry0/bladeRF-usb-test
 Rules-Requires-Root: no
 
 Package: bladerf-usb-tester
