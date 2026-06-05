@@ -7,7 +7,7 @@ Build-Depends:
  meson (>= 1.1),
  ninja-build,
  pkg-config,
- libbladerf-dev (>= 2.2.0)
+ libbladerf-dev
 Standards-Version: 4.6.2
 Homepage: https://github.com/MrCry0/bladeRF-usb-test
 Rules-Requires-Root: no
@@ -17,7 +17,7 @@ Architecture: any
 Depends:
  ${shlibs:Depends},
  ${misc:Depends},
- libbladerf2 (>= 2.2.0),
+ libbladerf2,
  libc6
 Description: USB link throughput and stability tester for bladeRF SDR devices
  bladerf-usb-tester stresses the host-to-device USB link of a Nuand bladeRF

@@ -37,11 +37,16 @@ file, or dpkg will error on the duplicate.
   `ninja`, and the `DESTDIR` install automatically.
 - Verified: the recipe produces an installable
   `bladerf-usb-tester_<version>_<arch>.deb` whose `Depends` resolves to
-  `libbladerf2 (>= 2.2.0)` and `libc6`.
-- Runtime dependencies: `libbladerf2 (>= 2.2.0)`, `libc6` (plus the
-  auto-computed `${shlibs:Depends}`).
+  `libbladerf2` and `libc6`.
+- Runtime dependencies: `libbladerf2`, `libc6` (plus the auto-computed
+  `${shlibs:Depends}`, which pins the exact SONAME-versioned libbladeRF).
 - Build dependencies: `meson (>= 1.1)`, `ninja-build`, `pkg-config`,
-  `libbladerf-dev (>= 2.2.0)`.
+  `libbladerf-dev`.
+
+The dependencies are intentionally unversioned: Debian and Ubuntu version the
+bladeRF packages by upload date (for example `0.2023.x`), not by the libbladeRF
+API version, so a `(>= 2.2.0)` constraint would never be satisfiable. The `2`
+in `libbladerf2` is the library SONAME, which already guarantees the ABI.
 
 ## Fedora / RHEL / openSUSE
 
