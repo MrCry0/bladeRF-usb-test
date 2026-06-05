@@ -62,8 +62,11 @@ jobs:
     container: fedora:latest
     steps:
       - name: Install build dependencies
-        run: dnf -y install git gcc meson ninja-build pkgconf-pkg-config bladeRF-devel rpm-build python3
+        run: dnf -y install git gcc meson ninja-build pkgconf-pkg-config rpm-build python3
       - uses: actions/checkout@v4
+      # Fedora does not package libbladeRF, so build it from source.
+      - name: Build libbladeRF
+        run: bash ci/install-libbladerf-fedora.sh
       - name: Build RPM
         run: |
           version=${GITHUB_REF_NAME#v}
@@ -74,7 +77,9 @@ jobs:
           cp "build/meson-dist/bladerf-usb-tester-$version.tar.gz" ~/rpmbuild/SOURCES/
           cp packaging/rpm/bladerf-usb-tester.spec ~/rpmbuild/SPECS/
           sed -i "s/^Version:.*/Version:        $version/" ~/rpmbuild/SPECS/bladerf-usb-tester.spec
-          rpmbuild -ba ~/rpmbuild/SPECS/bladerf-usb-tester.spec
+          # libbladeRF was installed from source, not as an RPM, so its
+          # pkgconfig BuildRequires is not in the rpmdb; skip the check.
+          rpmbuild -ba --nodeps ~/rpmbuild/SPECS/bladerf-usb-tester.spec
           find ~/rpmbuild/RPMS ~/rpmbuild/SRPMS -name '*.rpm' -exec cp {} dist/ \;
       - uses: actions/upload-artifact@v4
         with:
