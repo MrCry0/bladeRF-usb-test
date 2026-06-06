@@ -1,3 +1,9 @@
+/*
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * Copyright (C) 2026 Oleksandr Suvorov <cryosay@gmail.com>
+ */
+
 /**
  * @file test_overruns.c
  * @brief overruns test: count RX overruns and TX underruns under sustained load.

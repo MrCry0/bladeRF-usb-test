@@ -1,3 +1,9 @@
+/*
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * Copyright (C) 2026 Oleksandr Suvorov <cryosay@gmail.com>
+ */
+
 /**
  * @file test_jitter.c
  * @brief jitter test: measure variation in sustained throughput across short

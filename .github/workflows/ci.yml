@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Copyright (C) 2026 Oleksandr Suvorov <cryosay@gmail.com>
+
 name: CI
 
 # Build, format-check, smoke-test and package on every push and pull request.

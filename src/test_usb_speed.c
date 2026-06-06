@@ -1,3 +1,9 @@
+/*
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * Copyright (C) 2026 Oleksandr Suvorov <cryosay@gmail.com>
+ */
+
 /**
  * @file test_usb_speed.c
  * @brief usb-speed test: detect the USB speed tier and check it can sustain the
