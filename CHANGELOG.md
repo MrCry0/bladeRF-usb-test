@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-06-06
+
 ### Added
 - GitHub Actions CI: warning-free build on an Ubuntu and Fedora matrix,
   `clang-format` gate, no-hardware smoke tests, and `.deb`/`.rpm`/source-tarball
@@ -21,8 +23,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   100 columns). No functional change.
 
 ### Fixed
-- Packaging recipes (deb, rpm) now declare version 0.2.0 and point their
-  homepage/URL at the project repository.
+- Packaging recipes point their homepage/URL at the project repository.
+- Removed the unsatisfiable `libbladerf-dev`/`libbladerf2 (>= 2.2.0)` version
+  pins from the Debian recipe. Debian and Ubuntu version the bladeRF packages by
+  date, so the constraint could never be met; the `libbladerf2` SONAME and
+  `${shlibs:Depends}` already pin the ABI.
+- The Fedora CI builds libbladeRF from source, since it is not packaged for
+  Fedora.
 
 ## [0.2.0] - 2026-06-04
 
@@ -54,6 +61,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Meson + Ninja build with `system` and `local` libbladeRF sources.
 - Debian and RPM packaging.
 
-[Unreleased]: https://github.com/MrCry0/bladeRF-usb-test/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/MrCry0/bladeRF-usb-test/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/MrCry0/bladeRF-usb-test/releases/tag/v0.2.1
 [0.2.0]: https://github.com/MrCry0/bladeRF-usb-test/releases/tag/v0.2.0
 [0.1.0]: https://github.com/MrCry0/bladeRF-usb-test/releases/tag/v0.1.0

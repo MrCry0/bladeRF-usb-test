@@ -1,5 +1,9 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Copyright (C) 2026 Oleksandr Suvorov <cryosay@gmail.com>
+
 Name:           bladerf-usb-tester
-Version:        0.2.0
+Version:        0.2.1
 Release:        1%{?dist}
 Summary:        USB link throughput and stability tester for bladeRF SDR devices
 
@@ -41,6 +45,9 @@ summary.
 %{_datadir}/bladerf-usb-tester/bladerf-usb-tester.version
 
 %changelog
+* Sat Jun 06 2026 Oleksandr Suvorov <cryosay@gmail.com> - 0.2.1-1
+- Point the URL at the project repository.
+
 * Fri Jun 05 2026 Oleksandr Suvorov <cryosay@gmail.com> - 0.2.0-1
 - Add -v/--verbose to surface libbladeRF log output.
 - Stream the human-readable report progressively.

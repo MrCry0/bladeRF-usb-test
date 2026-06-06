@@ -1,7 +1,11 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Copyright (C) 2026 Oleksandr Suvorov <cryosay@gmail.com>
+
 project(
   'bladerf-usb-tester',
   'c',
-  version: '0.2.0',
+  version: '0.2.1',
   license: 'GPL-2.0-or-later',
   meson_version: '>=1.1.0',
   default_options: [
