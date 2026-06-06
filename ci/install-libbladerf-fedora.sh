@@ -1,15 +1,20 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Copyright (C) 2026 Oleksandr Suvorov <cryosay@gmail.com>
 # Build and install libbladeRF from source on Fedora, which does not package it.
 #
-# Pinned to a release tag for reproducible CI. Installs into the system prefix
-# so pkg-config and the runtime linker resolve it like a distribution package,
-# which is what the Meson build (-Dbladerf_source=system) and the RPM spec
-# expect. The CMake configure step initializes the bundled submodules (the
-# ad936x driver pulls in analogdevicesinc/no-OS), so a full shallow checkout is
-# used rather than a sparse one.
+# Built from the project's bladeRF fork (debian-2026.05 branch) for a known-good
+# source. Installs into the system prefix so pkg-config and the runtime linker
+# resolve it like a distribution package, which is what the Meson build
+# (-Dbladerf_source=system) and the RPM spec expect. The CMake configure step
+# initializes the bundled submodules (the ad936x driver pulls in
+# analogdevicesinc/no-OS), so a full shallow checkout is used rather than a
+# sparse one. Override the source via LIBBLADERF_REPO / LIBBLADERF_REF.
 set -euo pipefail
 
-LIBBLADERF_REF="${LIBBLADERF_REF:-libbladeRF_v2.6.0}"
+LIBBLADERF_REPO="${LIBBLADERF_REPO:-https://github.com/MrCry0/bladeRF.git}"
+LIBBLADERF_REF="${LIBBLADERF_REF:-debian-2026.05}"
 
 dnf -y install \
     git gcc gcc-c++ make cmake pkgconf-pkg-config \
@@ -21,7 +26,7 @@ src="$(mktemp -d)"
 trap 'rm -rf "$src"' EXIT
 
 git clone --depth 1 --branch "$LIBBLADERF_REF" \
-    https://github.com/Nuand/bladeRF.git "$src/bladeRF"
+    "$LIBBLADERF_REPO" "$src/bladeRF"
 git -C "$src/bladeRF" submodule update --init --recursive
 
 cmake -S "$src/bladeRF/host" -B "$src/build" \
