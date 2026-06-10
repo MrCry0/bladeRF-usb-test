@@ -1,5 +1,10 @@
 # bladerf-usb-tester
 
+[![CI](https://github.com/MrCry0/bladeRF-usb-test/actions/workflows/ci.yml/badge.svg)](https://github.com/MrCry0/bladeRF-usb-test/actions/workflows/ci.yml)
+[![License: GPL-2.0-or-later](https://img.shields.io/badge/license-GPL--2.0--or--later-blue.svg)](LICENSE)
+[![Language: C11](https://img.shields.io/badge/language-C11-blue.svg)](https://en.cppreference.com/w/c/11)
+[![Build: Meson](https://img.shields.io/badge/build-meson-orange.svg)](https://mesonbuild.com/)
+
 USB link throughput and stability tester for bladeRF SDR devices using
 libbladeRF digital loopback mode.
 
