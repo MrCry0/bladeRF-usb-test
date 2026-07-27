@@ -222,3 +222,11 @@ exceeds half the mean threshold.
   force-exits with code 2 (flushing a partial report) if any libbladeRF/libusb
   call were to hang unexpectedly. With the asynchronous streaming model this is a
   safety net, not a routinely-hit path.
+- **No `BLADERF_FORMAT_SC16_Q11_PACKED` support, by design.** libbladeRF rejects
+  packed mode outright for `bladerf_init_stream()` (`BLADERF_ERR_UNSUPPORTED`) —
+  it is only reachable through the synchronous `bladerf_sync_rx()`/
+  `bladerf_sync_tx()` API, which this tool deliberately does not use (see the
+  `throughput` caveats above). Packed mode is also bladeRF2-only, and its FPGA
+  DSP-path packing has no effect under `BLADERF_LB_FIRMWARE` anyway, since
+  firmware loopback bypasses the FPGA entirely. All streaming tests use plain
+  `BLADERF_FORMAT_SC16_Q11`.
