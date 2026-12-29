@@ -116,6 +116,66 @@ static const struct test_descriptor k_tests[TEST_COUNT] = {
                 "             or excessive buffering rather than the device.",
             .run = test_latency_run,
         },
+    [TEST_TX_2X_SC8] =
+        {
+            .id = TEST_TX_2X_SC8,
+            .name = "tx-2x-sc8",
+            .description = "2-channel TX at 61.44 Msps, SC8 Q7 (transmits; only by name)",
+            .details =
+                "  Measures:  whether the host can feed both TX channels at 61.44 Msps each\n"
+                "             in the 8-bit SC8 Q7 format (2 B/sample, 245.76 MB/s).\n"
+                "  Method:    streams TX only, with loopback off, so the FPGA consumes\n"
+                "             samples at the real sample rate; measures the rate at which\n"
+                "             buffers complete. ENABLES BOTH TRANSMITTERS, sending zero\n"
+                "             samples at minimum gain. Ignores --sample-rate.\n"
+                "  Passes:    when the achieved rate is within 0.5% of 61.44 Msps.\n"
+                "  Result:    a low rate means the host or USB link starved the\n"
+                "             transmitter. A high rate means the FPGA is not reading the\n"
+                "             stream as SC8. Needs a bladeRF 2.0 with FPGA v0.15.0+.",
+            .opt_in = true,
+            .run = test_tx_2x_sc8_run,
+        },
+    [TEST_TX_2X_PACKED] =
+        {
+            .id = TEST_TX_2X_PACKED,
+            .name = "tx-2x-packed",
+            .description = "2-channel TX at 61.44 Msps, SC16 Q11 packed (transmits; only by name)",
+            .details =
+                "  Measures:  whether the host can feed both TX channels at 61.44 Msps each\n"
+                "             in the packed 12-bit format (3 B/sample, 368.64 MB/s).\n"
+                "  Method:    same as tx-2x-sc8. libbladeRF packs the samples on the host,\n"
+                "             so this also loads the CPU. ENABLES BOTH TRANSMITTERS,\n"
+                "             sending zero samples at minimum gain. Ignores --sample-rate.\n"
+                "  Passes:    when the achieved rate is within 0.5% of 61.44 Msps.\n"
+                "  Result:    as for tx-2x-sc8, but close to the practical SuperSpeed\n"
+                "             limit, so weaker host controllers may fail. Needs a bladeRF\n"
+                "             2.0 with FPGA v0.16.0+ and a libbladeRF that supports\n"
+                "             packed asynchronous streams.",
+            .opt_in = true,
+            .run = test_tx_2x_packed_run,
+        },
+    [TEST_TX_2X_SC12] =
+        {
+            .id = TEST_TX_2X_SC12,
+            .name = "tx-2x-sc12",
+            .description = "2-channel TX at 61.44 Msps, SC12 Q11 packed (transmits; only by name)",
+            .details =
+                "  Measures:  whether the host can feed both TX channels at 61.44 Msps each\n"
+                "             in the 12-bit SC12 Q11 format (3 B/sample, 368.64 MB/s).\n"
+                "  Method:    same as tx-2x-packed, but the buffers go to the device as they\n"
+                "             are: neither this tool nor libbladeRF packs or unpacks\n"
+                "             samples. ENABLES BOTH TRANSMITTERS,\n"
+                "             at minimum gain. Sends zeros, or the packed samples in\n"
+                "             --tx-2x-sc12-file. Ignores --sample-rate.\n"
+                "  Passes:    when the achieved rate is within 0.5% of 61.44 Msps.\n"
+                "  Result:    compare with tx-2x-packed: if only that one is too slow, the\n"
+                "             sample conversion is the limit; if both are, the host\n"
+                "             controller, the USB link or the board is. Needs a bladeRF\n"
+                "             2.0 with FPGA v0.16.0+ and a libbladeRF that has the\n"
+                "             SC12 Q11 packed format.",
+            .opt_in = true,
+            .run = test_tx_2x_sc12_run,
+        },
 };
 
 const struct test_descriptor *tests_table(void) { return k_tests; }

@@ -45,6 +45,14 @@ unsigned int async_num_buffers(unsigned int num_transfers);
 unsigned int async_round_buffer_size(unsigned int n);
 
 /**
+ * Round @p n up to a multiple of @p mult samples (minimum @p mult).
+ *
+ * For formats smaller than 4 bytes per sample on the wire, which need more than
+ * 2048 samples to fill a whole USB buffer.
+ */
+unsigned int async_round_buffer_size_to(unsigned int n, unsigned int mult);
+
+/**
  * Classify a bladerf_stream() return as acceptable for a completed test.
  *
  * Returns true for 0 and for BLADERF_ERR_TIMEOUT. The timeout case is a benign

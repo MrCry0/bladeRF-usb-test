@@ -132,6 +132,28 @@ static void json_latency(FILE *out, const struct latency_result *r) {
     fprintf(out, "      \"max_mean_threshold_us\": %.4f,\n", r->max_mean_threshold_us);
 }
 
+static void json_tx_2x(FILE *out, const struct tx_2x_result *r) {
+    fputs("      \"format\": ", out);
+    json_escape(out, r->format);
+    fputs(",\n      \"source\": ", out);
+    json_escape(out, r->source);
+    fprintf(out, ",\n      \"source_bytes\": %llu", (unsigned long long)r->source_bytes);
+    fputs(",\n      \"loopback_mode\": \"BLADERF_LB_NONE\",\n", out);
+    fputs("      \"supported\": ", out);
+    json_bool(out, r->supported);
+    fprintf(out, ",\n      \"duration_s\": %.3f,\n", r->duration_s);
+    fprintf(out, "      \"sample_rate_sps\": %llu,\n", (unsigned long long)r->sample_rate_sps);
+    fprintf(out, "      \"channels\": %u,\n", r->channels);
+    fprintf(out, "      \"wire_bytes_per_sample\": %u,\n", r->wire_bytes_per_sample);
+    fprintf(out, "      \"buffer_size_samples\": %u,\n", r->buffer_size_samples);
+    fprintf(out, "      \"tx_samples\": %llu,\n", (unsigned long long)r->tx_samples);
+    fprintf(out, "      \"tx_rate_msps\": %.4f,\n", r->tx_rate_msps);
+    fprintf(out, "      \"tx_throughput_mbytes_per_sec\": %.4f,\n", r->tx_throughput_mbps);
+    fprintf(out, "      \"required_mbytes_per_sec\": %.4f,\n", r->required_mbps);
+    fprintf(out, "      \"rate_error_pct\": %.4f,\n", r->rate_error_pct);
+    fprintf(out, "      \"tolerance_pct\": %.4f,\n", r->tolerance_pct);
+}
+
 static void json_one_result(FILE *out, const struct test_result *res) {
     fputs("    {\n", out);
     fputs("      \"test\": ", out);
@@ -156,6 +178,11 @@ static void json_one_result(FILE *out, const struct test_result *res) {
         break;
     case TEST_LATENCY:
         json_latency(out, &res->u.latency);
+        break;
+    case TEST_TX_2X_SC8:
+    case TEST_TX_2X_PACKED:
+    case TEST_TX_2X_SC12:
+        json_tx_2x(out, &res->u.tx_2x);
         break;
     case TEST_COUNT:
     default:

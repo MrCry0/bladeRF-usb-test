@@ -1,8 +1,8 @@
 # Architecture
 
 `bladerf-usb-tester` is a small single-binary C11 program. It opens one bladeRF,
-puts it into FX3 firmware loopback, runs a sequence of self-contained tests, and
-renders the aggregate result as JSON and/or a human-readable report.
+runs a sequence of self-contained tests, most of them over FX3 firmware loopback,
+and renders the aggregate result as JSON and/or a human-readable report.
 
 ## Modules
 
@@ -22,7 +22,8 @@ the `test_id` enum, with an ID string (used by `--tests` and the JSON `"test"`
 field) and a function pointer. Adding a test is: add an enum value, a result
 struct in `tests.h`, a `test_*.c` file, a table entry, and the source to
 `src/meson.build`. Any test that enables a TX channel must first call
-`stream_tx_gain_min()`.
+`stream_tx_gain_min()`. A test that sends samples to the transmitters must set
+`opt_in` in its table entry, which keeps it out of `--tests all`.
 
 ## Data flow
 
@@ -122,10 +123,16 @@ streamer threads, waits out the run (or until a test-specific completion, e.g.
 async API requires `samples_per_buffer` to be a multiple of 2048
 (`async_round_buffer_size()` enforces this).
 
-A benign quirk: once one direction stops, the FX3 stops echoing, so the other
-direction's in-flight transfers can return `BLADERF_ERR_TIMEOUT` while draining
-at shutdown. `async_status_ok()` treats that timeout as success, since the tests
-always stop on a deadline rather than mid-measurement.
+The `tx-2x-*` tests differ: they run a single TX stream with loopback disabled,
+so the FPGA paces the stream, and treat a shutdown timeout as a failure. Their
+formats take fewer than 4 bytes per sample on the wire, so they round the buffer
+size with `async_round_buffer_size_to()` to a larger multiple.
+
+A benign quirk of the loopback tests: once one direction stops, the FX3 stops
+echoing, so the other direction's in-flight transfers can return
+`BLADERF_ERR_TIMEOUT` while draining at shutdown. `async_status_ok()` treats
+that timeout as success, since the tests always stop on a deadline rather than
+mid-measurement.
 
 ## Safety watchdog
 

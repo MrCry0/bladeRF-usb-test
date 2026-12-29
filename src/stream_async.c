@@ -20,7 +20,10 @@ unsigned int async_num_buffers(unsigned int num_transfers) {
 bool async_status_ok(int status) { return status == 0 || status == BLADERF_ERR_TIMEOUT; }
 
 unsigned int async_round_buffer_size(unsigned int n) {
-    const unsigned int mult = 2048u;
+    return async_round_buffer_size_to(n, 2048u);
+}
+
+unsigned int async_round_buffer_size_to(unsigned int n, unsigned int mult) {
     if (n < mult) {
         return mult;
     }

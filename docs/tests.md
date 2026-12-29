@@ -1,6 +1,7 @@
 # Test specifications
 
-All tests run through `BLADERF_LB_FIRMWARE` — the FX3 firmware loopback, which
+All tests except [`tx-2x-*`](#tx-2x-sc8-tx-2x-packed-tx-2x-sc12--2-channel-tx-at-6144-msps)
+run through `BLADERF_LB_FIRMWARE` — the FX3 firmware loopback, which
 echoes the TX bulk endpoint back to the RX bulk endpoint entirely inside the USB
 microcontroller. The samples never reach the FPGA or the RF path, so every
 measurement characterises the USB transport, the host controller, and the cable.
@@ -212,6 +213,80 @@ exceeds half the mean threshold.
 
 ---
 
+## `tx-2x-sc8`, `tx-2x-packed`, `tx-2x-sc12` — 2-channel TX at 61.44 Msps
+
+> **These tests enable both RF transmitters.** They send zero-valued samples, or
+> the file given with `--tx-2x-sc12-file`, at the minimum TX gain. Terminate the
+> TX ports or connect them to suitable equipment first. They are not part of
+> `all` and run only when named in `--tests`.
+
+**Purpose.** Verify that the host and the USB link can feed both TX channels at
+61.44 Msps each. In plain SC16 Q11 that needs 491.52 MB/s, more than SuperSpeed
+carries, so the tests cover the smaller sample formats:
+
+| Test           | Format                           | Bytes/sample | Required    | FPGA      |
+|----------------|----------------------------------|--------------|-------------|-----------|
+| `tx-2x-sc8`    | `BLADERF_FORMAT_SC8_Q7`          | 2            | 245.76 MB/s | ≥ v0.15.0 |
+| `tx-2x-packed` | `BLADERF_FORMAT_SC16_Q11_PACKED` | 3            | 368.64 MB/s | ≥ v0.16.0 |
+| `tx-2x-sc12`   | `BLADERF_FORMAT_SC12_Q11_PACKED` | 3            | 368.64 MB/s | ≥ v0.16.0 |
+
+The two packed tests put the same bytes on the wire. With `SC16_Q11_PACKED` the
+application provides 16-bit samples and libbladeRF packs each buffer on the
+host. With `SC12_Q11_PACKED` the buffers go to the device unchanged: neither this
+tool nor libbladeRF packs or unpacks samples. If only `tx-2x-packed` is too slow, the
+conversion is the limit. If both are, the limit is elsewhere: the host controller,
+the USB link, or the path from the USB controller to the FPGA on the board.
+
+**Why no loopback.** Firmware loopback bypasses the FPGA, so it is not paced by
+the sample clock and does not exercise the sample format. With loopback off the
+FPGA consumes samples at exactly the configured rate.
+
+**Method.** Disable loopback, set 61.44 Msps, set both TX channels to minimum
+gain, and run one async TX stream with the `BLADERF_TX_X2` layout. The achieved
+rate is computed from the buffers completed between the first and the last
+completion. The previous gain is restored afterwards. The channel count and the
+sample rate are fixed; `--channels-2x`, `--sample-rate` and `--buffer-size` are
+ignored. `--tx-2x-buffer-size` counts samples of both channels together and is
+rounded up to a multiple of 8192, so that each buffer fills whole USB buffers in
+every format. With the defaults the queue holds about 8.5 ms of samples.
+
+**Sample file.** `--tx-2x-sc12-file <path>` makes `tx-2x-sc12` transmit a raw
+file instead of zeros. The file holds samples exactly as they go to the device:
+3 bytes per sample as a little-endian 24-bit word, I in bits 11..0 and Q in bits
+23..12, both two's complement, with the channels interleaved (TX1 sample 0, TX2
+sample 0, TX1 sample 1, ...). It is read into the stream buffers before streaming
+starts, so disk speed does not affect the result, and it repeats until the test
+ends. Only whole stream buffers are used (196608 bytes each by default): the rest
+of the file is ignored, and a shorter file is an error. At most about 1 GiB is
+loaded. The other two tests always send zeros.
+
+**Pass / fail.** Pass when the achieved rate is within ±0.5% of 61.44 Msps per
+channel and the stream ends without an error. A low rate means the transmitter
+was starved. A high rate means the FPGA is not reading the stream as the
+requested format.
+
+**Requirements.** A bladeRF 2.0. `tx-2x-packed` also needs a libbladeRF that
+supports packed asynchronous streams; releases up to 2025.10 define the format
+but reject it in `bladerf_init_stream()`. `tx-2x-sc12` needs a libbladeRF that
+has `BLADERF_FORMAT_SC12_Q11_PACKED`, which is detected at build time. If a
+requirement is not met the test fails with an "unsupported" message, and the
+remaining tests still run.
+
+**Caveats.** libbladeRF does not report underruns to async callbacks for these
+formats, so starvation shows up only as a reduced average rate. Isolated
+underruns that add up to less than 0.5% of the run are not detected. The content
+of the transmitted samples is not verified.
+
+**JSON fields.** `format`, `source` (`zeros` or the file path), `source_bytes`,
+`loopback_mode`, `supported`, `duration_s`,
+`sample_rate_sps` (per channel), `channels`, `wire_bytes_per_sample`,
+`buffer_size_samples`, `tx_samples` (all channels), `tx_rate_msps` (per
+channel), `tx_throughput_mbytes_per_sec`, `required_mbytes_per_sec`,
+`rate_error_pct`, `tolerance_pct`, `passed`. The measured fields are 0 when
+`supported` is false.
+
+---
+
 ## Known environmental limitations
 
 - **Bidirectional saturation.** Full-rate TX and RX simultaneously place bulk-OUT
@@ -228,11 +303,3 @@ exceeds half the mean threshold.
   force-exits with code 2 (flushing a partial report) if any libbladeRF/libusb
   call were to hang unexpectedly. With the asynchronous streaming model this is a
   safety net, not a routinely-hit path.
-- **No `BLADERF_FORMAT_SC16_Q11_PACKED` support, by design.** libbladeRF rejects
-  packed mode outright for `bladerf_init_stream()` (`BLADERF_ERR_UNSUPPORTED`) —
-  it is only reachable through the synchronous `bladerf_sync_rx()`/
-  `bladerf_sync_tx()` API, which this tool deliberately does not use (see the
-  `throughput` caveats above). Packed mode is also bladeRF2-only, and its FPGA
-  DSP-path packing has no effect under `BLADERF_LB_FIRMWARE` anyway, since
-  firmware loopback bypasses the FPGA entirely. All streaming tests use plain
-  `BLADERF_FORMAT_SC16_Q11`.

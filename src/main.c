@@ -48,6 +48,7 @@
 #define DEF_LATENCY_PROBES 100u
 #define DEF_LATENCY_WARMUP 5u
 #define DEF_LATENCY_MAX_MEAN_US 50000.0
+#define DEF_TX_2X_BUFFER_SIZE 65536u
 
 enum {
     OPT_JSON = 1000,
@@ -68,6 +69,8 @@ enum {
     OPT_LATENCY_PROBES,
     OPT_LATENCY_WARMUP,
     OPT_LATENCY_MAX_MEAN_US,
+    OPT_TX_2X_BUFFER_SIZE,
+    OPT_TX_2X_SC12_FILE,
     OPT_HELP,
     OPT_VERBOSE_HELP,
     OPT_VERSION,
@@ -168,7 +171,8 @@ static void print_usage(FILE *out, const char *prog) {
             "  --num-transfers <n>       Async transfer count         (default %u)\n"
             "  --buffer-size <samples>   Samples per transfer buffer  (default %u)\n"
             "  --channels-2x             Use 2-channel MIMO instead of SISO\n"
-            "  --tests <list|all>        Comma-separated test names, or 'all'\n\n",
+            "  --tests <list|all>        Comma-separated test names; 'all' (the default)\n"
+            "                            runs every test except the tx-2x-* tests\n\n",
             DEF_DURATION_S, DEF_SAMPLE_RATE, DEF_NUM_TRANSFERS, DEF_BUFFER_SIZE);
 
     fprintf(out,
@@ -191,6 +195,13 @@ static void print_usage(FILE *out, const char *prog) {
             DEF_LATENCY_BUFFER_SIZE, DEF_LATENCY_PROBES, DEF_LATENCY_WARMUP,
             DEF_LATENCY_MAX_MEAN_US);
 
+    fprintf(out,
+            "2-channel TX tests (tx-2x-*):\n"
+            "  --tx-2x-buffer-size <samples>    Samples per buffer    (default %u)\n"
+            "  --tx-2x-sc12-file <path>         Packed 12-bit IQ samples for tx-2x-sc12 to\n"
+            "                                   transmit as is, in a loop (default: zeros)\n\n",
+            DEF_TX_2X_BUFFER_SIZE);
+
     fprintf(out, "Other:\n"
                  "  -v, --verbose             Show libbladeRF's internal log output\n"
                  "                            (silenced by default)\n"
@@ -212,7 +223,7 @@ static void print_verbose_help(FILE *out, const char *prog) {
 
     fprintf(out,
             "bladerf-usb-tester v%s — detailed test reference\n\n"
-            "Each test runs over the FX3 firmware loopback (BLADERF_LB_FIRMWARE),\n"
+            "Unless noted, tests run over the FX3 firmware loopback (BLADERF_LB_FIRMWARE),\n"
             "which echoes data entirely inside the USB microcontroller. The samples never\n"
             "reach the FPGA or the RF path, so every measurement isolates the USB link,\n"
             "the host controller, and the cable. The TX channel is still enabled, at\n"
@@ -259,19 +270,13 @@ static int parse_uint(const char *s, unsigned int *out) {
 }
 
 /* Mark the tests named in a comma-separated list. Returns 0, or -1 on an
- * unknown name (which is reported to stderr). "all" selects everything. */
+ * unknown name (which is reported to stderr). "all" selects every test that
+ * is not opt-in; it can be combined with names, e.g. "all,tx-2x-sc8". */
 static int select_tests(const char *list, bool selected[TEST_COUNT]) {
     char *buf;
     char *tok;
     char *save = NULL;
     size_t i;
-
-    if (strcmp(list, "all") == 0) {
-        for (i = 0; i < TEST_COUNT; i++) {
-            selected[i] = true;
-        }
-        return 0;
-    }
 
     buf = strdup(list);
     if (buf == NULL) {
@@ -280,7 +285,18 @@ static int select_tests(const char *list, bool selected[TEST_COUNT]) {
     }
 
     for (tok = strtok_r(buf, ",", &save); tok != NULL; tok = strtok_r(NULL, ",", &save)) {
-        const struct test_descriptor *d = tests_find_by_name(tok);
+        const struct test_descriptor *d;
+
+        if (strcmp(tok, "all") == 0) {
+            for (i = 0; i < TEST_COUNT; i++) {
+                if (!tests_table()[i].opt_in) {
+                    selected[i] = true;
+                }
+            }
+            continue;
+        }
+
+        d = tests_find_by_name(tok);
         if (d == NULL) {
             fprintf(stderr, "[ERROR] unknown test name: '%s'\n", tok);
             free(buf);
@@ -333,6 +349,8 @@ int main(int argc, char **argv) {
         {"latency-probes", required_argument, NULL, OPT_LATENCY_PROBES},
         {"latency-warmup", required_argument, NULL, OPT_LATENCY_WARMUP},
         {"latency-max-mean-us", required_argument, NULL, OPT_LATENCY_MAX_MEAN_US},
+        {"tx-2x-buffer-size", required_argument, NULL, OPT_TX_2X_BUFFER_SIZE},
+        {"tx-2x-sc12-file", required_argument, NULL, OPT_TX_2X_SC12_FILE},
         {"verbose", no_argument, NULL, 'v'},
         {"help", no_argument, NULL, OPT_HELP},
         {"verbose-help", no_argument, NULL, OPT_VERBOSE_HELP},
@@ -354,6 +372,7 @@ int main(int argc, char **argv) {
     cfg.latency_probes = DEF_LATENCY_PROBES;
     cfg.latency_warmup = DEF_LATENCY_WARMUP;
     cfg.latency_max_mean_us = DEF_LATENCY_MAX_MEAN_US;
+    cfg.tx_2x_buffer_size = DEF_TX_2X_BUFFER_SIZE;
 
     memset(&sel, 0, sizeof(sel));
     sel.mode = DEVICE_SELECT_FIRST;
@@ -466,6 +485,15 @@ int main(int argc, char **argv) {
                 fprintf(stderr, "[ERROR] invalid --latency-max-mean-us: %s\n", optarg);
                 return EXIT_FATAL;
             }
+            break;
+        case OPT_TX_2X_BUFFER_SIZE:
+            if (parse_uint(optarg, &cfg.tx_2x_buffer_size) != 0 || cfg.tx_2x_buffer_size == 0) {
+                fprintf(stderr, "[ERROR] invalid --tx-2x-buffer-size: %s\n", optarg);
+                return EXIT_FATAL;
+            }
+            break;
+        case OPT_TX_2X_SC12_FILE:
+            cfg.tx_2x_sc12_file = optarg;
             break;
         case OPT_HELP:
             print_usage(stdout, argv[0]);
