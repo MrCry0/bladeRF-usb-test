@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `tx-2x-sc8`, `tx-2x-packed` and `tx-2x-sc12` tests: 2-channel TX at 61.44 Msps
+  in the SC8 Q7, packed SC16 Q11 and packed SC12 Q11 formats. They run without
+  loopback and enable both transmitters, so they run only when named in `--tests`.
+- `--tx-2x-sc12-file`: packed 12-bit IQ samples for `tx-2x-sc12` to transmit.
+- `--tx-2x-buffer-size`: samples per buffer for the `tx-2x-*` tests.
+- `all` can be combined with test names in `--tests`, e.g. `all,tx-2x-sc8`.
+
 ### Changed
 - The loopback tests set the TX gain to its minimum before enabling the TX
   channel, and restore it afterwards.

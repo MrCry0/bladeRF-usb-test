@@ -25,8 +25,9 @@ ninja -C build
 
 ## Testing
 
-There is no unit-test harness. The six tests are hardware-in-the-loop: they need
-a real bladeRF with its FPGA loaded and exercise the FX3 firmware loopback. CI
+There is no unit-test harness. The tests are hardware-in-the-loop: they need a
+real bladeRF with its FPGA loaded. Most exercise the FX3 firmware loopback; the
+`tx-2x-*` tests enable the transmitters and run only when named. CI
 therefore only builds the tool, checks formatting, and smoke-tests the paths
 that do not need hardware (`--version`, `--help`, `--verbose-help`, and the
 "no device" exit code).

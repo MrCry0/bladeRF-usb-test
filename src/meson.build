@@ -16,6 +16,7 @@ but_sources = files(
   'test_overruns.c',
   'test_jitter.c',
   'test_latency.c',
+  'test_tx_2x.c',
 )
 
 executable(

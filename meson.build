@@ -47,6 +47,16 @@ add_project_arguments(
   language: 'c',
 )
 
+# SC12_Q11_PACKED is not in every libbladeRF, and the forks that have it do not
+# share version numbering with upstream, so check for the symbol itself.
+if cc.has_header_symbol(
+  'libbladeRF.h',
+  'BLADERF_FORMAT_SC12_Q11_PACKED',
+  dependencies: libbladerf_dep,
+)
+  add_project_arguments('-DHAVE_BLADERF_SC12_Q11_PACKED', language: 'c')
+endif
+
 subdir('src')
 
 # --- pkg-config style version file for packaging scripts -------------------

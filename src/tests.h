@@ -30,6 +30,9 @@ typedef enum {
     TEST_OVERRUNS,
     TEST_JITTER,
     TEST_LATENCY,
+    TEST_TX_2X_SC8,
+    TEST_TX_2X_PACKED,
+    TEST_TX_2X_SC12,
     TEST_COUNT
 } test_id;
 
@@ -56,6 +59,10 @@ struct test_config {
     unsigned int latency_probes;      /**< Number of probes. */
     unsigned int latency_warmup;      /**< Warmup probes discarded from stats. */
     double latency_max_mean_us;       /**< Pass threshold: mean RTT (us). */
+
+    /* tx-2x-* */
+    unsigned int tx_2x_buffer_size; /**< Samples per buffer, both channels. */
+    const char *tx_2x_sc12_file;    /**< Packed samples to send, or NULL for zeros. */
 };
 
 /* --- Per-test result payloads --------------------------------------------- */
@@ -132,6 +139,25 @@ struct latency_result {
     double max_mean_threshold_us;
 };
 
+/** Shared by the tx-2x-* tests. */
+struct tx_2x_result {
+    const char *format;    /**< Sample format name. */
+    const char *source;    /**< "zeros" or the sample file path. */
+    uint64_t source_bytes; /**< Bytes of the sample file used, 0 for zeros. */
+    bool supported;        /**< False if the device or library lacks the format. */
+    double duration_s;
+    uint64_t sample_rate_sps; /**< Nominal rate per channel. */
+    unsigned int channels;
+    unsigned int wire_bytes_per_sample;
+    unsigned int buffer_size_samples;
+    uint64_t tx_samples;       /**< Samples measured, all channels. */
+    double tx_rate_msps;       /**< Achieved rate per channel. */
+    double tx_throughput_mbps; /**< Wire rate, all channels (MB/s). */
+    double required_mbps;      /**< Wire rate at the nominal rate (MB/s). */
+    double rate_error_pct;     /**< Achieved vs nominal rate. */
+    double tolerance_pct;      /**< Pass threshold for |rate_error_pct|. */
+};
+
 /**
  * Result of running a single test. @c ran distinguishes "did not run" from
  * "ran and failed"; @c summary holds a one-line human-readable description for
@@ -150,6 +176,7 @@ struct test_result {
         struct overruns_result overruns;
         struct jitter_result jitter;
         struct latency_result latency;
+        struct tx_2x_result tx_2x;
     } u;
 };
 
@@ -172,6 +199,7 @@ struct test_descriptor {
     const char *name;        /**< ID string for --tests and JSON "test" field. */
     const char *description; /**< Short human description (for --help). */
     const char *details;     /**< Multi-line explanation (for --verbose-help). */
+    bool opt_in;             /**< Transmits: not part of "all", run only by name. */
     test_run_fn run;
 };
 
@@ -189,3 +217,8 @@ int test_integrity_run(struct bladerf *dev, const struct test_config *cfg, struc
 int test_overruns_run(struct bladerf *dev, const struct test_config *cfg, struct test_result *out);
 int test_jitter_run(struct bladerf *dev, const struct test_config *cfg, struct test_result *out);
 int test_latency_run(struct bladerf *dev, const struct test_config *cfg, struct test_result *out);
+int test_tx_2x_sc8_run(struct bladerf *dev, const struct test_config *cfg, struct test_result *out);
+int test_tx_2x_packed_run(struct bladerf *dev, const struct test_config *cfg,
+                          struct test_result *out);
+int test_tx_2x_sc12_run(struct bladerf *dev, const struct test_config *cfg,
+                        struct test_result *out);

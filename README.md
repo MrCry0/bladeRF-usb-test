@@ -16,6 +16,10 @@ controller, and the cable. It is a diagnostic for "is this USB link healthy?",
 not an RF test. The loopback tests do enable the TX channel, at minimum gain, so
 some carrier leakage is possible.
 
+The exceptions are the `tx-2x-*` tests, which stream to the FPGA at the real
+sample rate and **enable both RF transmitters**. They run only when named
+explicitly.
+
 The tool runs a sequence of independent tests, each of which prints a pass/fail
 line and a block of metrics, and reports machine-readable JSON and/or a
 human-readable summary.
@@ -30,6 +34,14 @@ human-readable summary.
 | `overruns`   | RX overrun / TX underrun event counts under load            | zero overruns and zero underruns |
 | `jitter`     | Per-epoch throughput variation (coefficient of variation)   | CV < `--jitter-max-cv` (default 5%) |
 | `latency`    | USB round-trip latency of tagged probe bursts               | mean RTT < `--latency-max-mean-us` (default 50 ms) |
+| `tx-2x-sc8`  | 2-channel TX at 61.44 Msps in SC8 Q7 (245.8 MB/s); **transmits** | rate within ±0.5% of 61.44 Msps |
+| `tx-2x-packed` | 2-channel TX at 61.44 Msps in packed SC16 Q11 (368.6 MB/s); **transmits** | rate within ±0.5% of 61.44 Msps |
+| `tx-2x-sc12` | 2-channel TX at 61.44 Msps in pre-packed SC12 Q11 (368.6 MB/s); **transmits** | rate within ±0.5% of 61.44 Msps |
+
+`--tests all` (the default) runs every test except the `tx-2x-*` tests, which
+send zero-valued samples (or a user-supplied file) at minimum gain and need a
+bladeRF 2.0. `tx-2x-packed` and `tx-2x-sc12` also need FPGA v0.16.0 or later and
+a libbladeRF that supports the respective format in asynchronous streams.
 
 See [docs/tests.md](docs/tests.md) for the full specification of each test,
 including units, expected ranges for USB 3.0 vs USB 2.0, and caveats.
@@ -110,7 +122,7 @@ report is written to stderr, so the two streams stay separable
 | `--num-transfers <n>`     | `16`         | libbladeRF async transfer count |
 | `--buffer-size <samples>` | `8192`       | Samples per transfer buffer |
 | `--channels-2x`           | off          | Use 2-channel MIMO instead of SISO |
-| `--tests <list\|all>`     | `all`        | Comma-separated test IDs, or `all` |
+| `--tests <list\|all>`     | `all`        | Comma-separated test IDs; `all` is every test except `tx-2x-*` |
 
 ### Per-test knobs
 
@@ -123,6 +135,8 @@ report is written to stderr, so the two streams stay separable
 | `--latency-probes <n>`            | `100`   | latency |
 | `--latency-warmup <n>`            | `5`     | latency |
 | `--latency-max-mean-us <us>`      | `50000` | latency |
+| `--tx-2x-buffer-size <samples>`   | `65536` | tx-2x-* (rounded up to a multiple of 8192) |
+| `--tx-2x-sc12-file <path>`        | zeros   | tx-2x-sc12 (packed 12-bit IQ samples to transmit as is) |
 
 ### Exit codes
 
@@ -150,6 +164,13 @@ Latency only, with a small transfer queue for a lower RTT floor:
 
 ```bash
 bladerf-usb-tester --tests latency --num-transfers 4 --latency-buffer-size 2048
+```
+
+Check that the host can feed 2-channel TX at 61.44 Msps (enables the
+transmitters):
+
+```bash
+bladerf-usb-tester --tests tx-2x-sc8,tx-2x-packed,tx-2x-sc12
 ```
 
 ### Example human report
