@@ -94,6 +94,7 @@ int test_jitter_run(struct bladerf *dev, const struct test_config *cfg, struct t
     double *tp = NULL;
     double *sorted = NULL;
     uint64_t collected = 0;
+    bladerf_gain saved_gain[STREAM_MAX_CHANNELS] = {0};
     bool tx_enabled = false;
     bool rx_enabled = false;
     double prev_t;
@@ -141,11 +142,15 @@ int test_jitter_run(struct bladerf *dev, const struct test_config *cfg, struct t
         goto cleanup_streams;
     }
     rx_enabled = true;
+    if ((status = stream_tx_gain_min(dev, cfg->channels_2x, saved_gain)) != 0) {
+        rc = -1;
+        goto cleanup_modules;
+    }
+    tx_enabled = true; /* set first: a failed enable may leave a channel on */
     if ((status = stream_enable(dev, true, cfg->channels_2x, true)) != 0) {
         rc = -1;
         goto cleanup_modules;
     }
-    tx_enabled = true;
 
     if (async_stream_start(&rx) != 0 || async_stream_start(&tx) != 0) {
         rc = -1;
@@ -215,6 +220,7 @@ int test_jitter_run(struct bladerf *dev, const struct test_config *cfg, struct t
 cleanup_modules:
     if (tx_enabled) {
         stream_enable(dev, true, cfg->channels_2x, false);
+        stream_tx_gain_restore(dev, cfg->channels_2x, saved_gain);
     }
     if (rx_enabled) {
         stream_enable(dev, false, cfg->channels_2x, false);

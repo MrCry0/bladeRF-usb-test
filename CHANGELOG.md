@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The loopback tests set the TX gain to its minimum before enabling the TX
+  channel, and restore it afterwards.
+
 ## [0.2.1] - 2026-06-06
 
 ### Added

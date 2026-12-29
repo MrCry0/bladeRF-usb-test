@@ -21,7 +21,8 @@ Each test is registered in the `tests_table()` array in `tests.c`, indexed by
 the `test_id` enum, with an ID string (used by `--tests` and the JSON `"test"`
 field) and a function pointer. Adding a test is: add an enum value, a result
 struct in `tests.h`, a `test_*.c` file, a table entry, and the source to
-`src/meson.build`.
+`src/meson.build`. Any test that enables a TX channel must first call
+`stream_tx_gain_min()`.
 
 ## Data flow
 

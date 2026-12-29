@@ -2,8 +2,14 @@
 
 All tests run through `BLADERF_LB_FIRMWARE` — the FX3 firmware loopback, which
 echoes the TX bulk endpoint back to the RX bulk endpoint entirely inside the USB
-microcontroller. There is no RF and no FPGA DSP path, so every measurement
-characterises the USB transport, the host controller, and the cable.
+microcontroller. The samples never reach the FPGA or the RF path, so every
+measurement characterises the USB transport, the host controller, and the cable.
+
+> **The loopback tests still enable a transmitter.** Streaming needs the TX
+> channel on: TX1, or TX1 and TX2 with `--channels-2x`. No samples are
+> transmitted and the TX gain is set to its minimum, but some carrier leakage at
+> the TX frequency is possible. The previous gain is restored afterwards.
+> `usb-speed` enables nothing.
 
 Bandwidth is reported in **MB/s** (megabytes per second) unless stated
 otherwise. One SC16Q11 sample is 4 bytes (two `int16`, I and Q); for 2-channel
