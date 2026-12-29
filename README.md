@@ -10,9 +10,11 @@ libbladeRF digital loopback mode.
 
 `bladerf-usb-tester` stresses the host↔device USB link of a Nuand bladeRF using
 the FX3 firmware loopback (`BLADERF_LB_FIRMWARE`). Because that loopback lives
-entirely inside the FX3 USB microcontroller — no RF, no FPGA DSP path — every
-measurement isolates the USB transport, the host controller, and the cable. It
-is a diagnostic for "is this USB link healthy?", not an RF test.
+entirely inside the FX3 USB microcontroller, so that samples never reach the FPGA
+or the RF path, every measurement isolates the USB transport, the host
+controller, and the cable. It is a diagnostic for "is this USB link healthy?",
+not an RF test. The loopback tests do enable the TX channel, at minimum gain, so
+some carrier leakage is possible.
 
 The tool runs a sequence of independent tests, each of which prints a pass/fail
 line and a block of metrics, and reports machine-readable JSON and/or a

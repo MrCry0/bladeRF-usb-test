@@ -213,9 +213,11 @@ static void print_verbose_help(FILE *out, const char *prog) {
     fprintf(out,
             "bladerf-usb-tester v%s — detailed test reference\n\n"
             "Each test runs over the FX3 firmware loopback (BLADERF_LB_FIRMWARE),\n"
-            "which echoes data entirely inside the USB microcontroller — no RF and\n"
-            "no FPGA DSP — so every measurement isolates the USB link, the host\n"
-            "controller, and the cable. Run a subset with --tests <list>.\n\n"
+            "which echoes data entirely inside the USB microcontroller. The samples never\n"
+            "reach the FPGA or the RF path, so every measurement isolates the USB link,\n"
+            "the host controller, and the cable. The TX channel is still enabled, at\n"
+            "minimum gain, so some carrier leakage is possible.\n"
+            "Run a subset with --tests <list>.\n\n"
             "Run `%s --help` for the full flag list.\n",
             BUT_VERSION, prog);
 
